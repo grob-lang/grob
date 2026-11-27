@@ -19874,8 +19874,9 @@ as the value type, where they were `unknown`. A native's map result still carrie
 returns a map whose value type a consumer needs. A declared return is trusted by its calls from
 here, so it is enforced: `_functionReturnMapDescriptors` is the map twin of the array stack and a
 returned map is checked against it, as a returned array has been (D-351). Phase 1.5 resolves the
-descriptor too, `SilentMapDescriptorOf` reading a direct call's declared map return, so a global
-`g := strings()` has its value type for a function declared above it: `return g` there, in a
+descriptor too, `SilentMapDescriptorOf` reading a direct call's declared map return and an
+identifier's provisional descriptor, so a global `g := strings()` and an `alias := g` have their
+value type for a function declared above them: `return g` there, in a
 function declared to return another map, is E0005 where it was accepted for want of a descriptor
 (CodeRabbit). The array's twin is not fixed: a global `g := strings()` of an array return carries no
 element descriptor for such a function, so `fn wrong(): int[] { return g }` is accepted and a call
@@ -19900,8 +19901,9 @@ mismatch, so `xs: int[] := [1, "a"]` reported the literal and the binding both; 
 permissive beside `Unknown`, one diagnostic for the cause. A literal whose elements name two
 structs, which `CheckArrayElementIdentity` reports, or bring two nested element types or function
 shapes that conflict, which D-463's `CombineElementContents` reports by its `Conflicted` flag, takes
-the same `Error` element kind, so `xs: A[] := [B { y: 1 }, A { x: 2 }]` is one E0001 (CodeRabbit).
-So are D-463's annotated nested literal of conflicting arrays of functions,
+the same `Error` element kind, so `xs: A[] := [B { y: 1 }, A { x: 2 }]` and `fs = [g, h]` with
+`g: fn(int): int` and `h: fn(float): float` are one E0001 each (CodeRabbit). So are D-463's
+annotated nested literal of conflicting arrays of functions,
 `fss: (fn(float): float)[][] := [[(n) => n], [g], [h]]`, and `rows: float[][] := [[1], [2.5]]` in
 either order, which reported the inner array and then the annotation; their tests in
 `TypeCheckerFunctionTypeIdentityTests` and `ArrayElementTypeCheckerTests` now assert the one error.
