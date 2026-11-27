@@ -1155,9 +1155,10 @@ public sealed partial class TypeChecker : AstVisitor<GrobType> {
     /// value that flowed through <see cref="GrobType.Unknown"/>) stays permissive,
     /// mirroring how an <see cref="GrobType.Unknown"/> scalar is already treated
     /// elsewhere, and so does an <see cref="GrobType.Error"/> element, a literal whose
-    /// elements disagreed having reported that already (D-464). Recurses into the nested descriptor for a <c>T[][]</c> element, and
-    /// compares a function-typed element's shapes as two function types are (D-463), so a
-    /// <c>(fn(int): int)[]</c> is not a <c>(fn(float): float)[]</c>.
+    /// elements disagreed having reported that already (D-464). Recurses into the nested
+    /// descriptor for a <c>T[][]</c> element, and compares a function-typed element's shapes
+    /// as two function types are (D-463), so a <c>(fn(int): int)[]</c> is not a
+    /// <c>(fn(float): float)[]</c>.
     /// </summary>
     private static bool ArrayElementAssignable(ArrayTypeDescriptor? from, ArrayTypeDescriptor? to) {
         if (from is null || to is null) return true;

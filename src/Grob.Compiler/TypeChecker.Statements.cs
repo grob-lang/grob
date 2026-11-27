@@ -158,8 +158,8 @@ public sealed partial class TypeChecker {
 
     /// <summary>
     /// Checks a compatible-by-flat-kind return value against the declared return type's
-    /// element/nominal identity — array element type (D-351), then struct nominal
-    /// identity. Split from <see cref="ComputeReturnCompatibility"/> to keep that method's
+    /// element/nominal identity — array element type (D-351) or map value type (D-464),
+    /// then struct nominal identity. Split from <see cref="ComputeReturnCompatibility"/> to keep that method's
     /// cognitive complexity under the analyser bar.
     /// </summary>
     private bool IsReturnValueIdentityCompatible(GrobType expected, Expression valueNode) {

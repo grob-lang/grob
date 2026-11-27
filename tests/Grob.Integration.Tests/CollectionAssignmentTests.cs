@@ -215,6 +215,20 @@ public sealed class CollectionAssignmentTests {
             """, "7\n8\n7");
 
     [Fact]
+    public void ArraysOfAnnotatedAndInferredIntInATernaryAndNested_Run() =>
+        AssertRuns("""
+            a: int := 5
+            b := 0
+            n := 1
+            xs := n > 0 ? [b] : [a]
+            v25 := 2
+            v26: int := v25
+            m := [[v26, 2], [2, v25]]
+            print(xs[0])
+            print(m.length)
+            """, "0\n2");
+
+    [Fact]
     public void EmptyArrayAndNilAssignedToTypedArrays_Run() =>
         AssertRuns("""
             xs: int[] := [1]

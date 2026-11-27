@@ -411,6 +411,34 @@ public sealed class TypeCheckerCollectionAssignmentTests {
         AssertNoErrors($"{declaration}\nxs := {initial}\nxs = {next}\n");
 
     [Fact]
+    public void TernaryOfArraysOfAnnotatedAndInferredInt_IsAccepted() =>
+        // R-86: `[a]` with `a: int` carried the element identity 'int' and `[b]` with `b := 0`
+        // none, so the arms' element types did not match.
+        AssertNoErrors("""
+            a: int := 5
+            b := 0
+            n := 1
+            xs := n > 0 ? [b] : [a]
+            """);
+
+    [Fact]
+    public void SwitchOfArraysOfAnnotatedAndInferredInt_IsAccepted() =>
+        AssertNoErrors("""
+            a: int := 5
+            b := 0
+            n := 1
+            xs := (n switch { 0 => [b], _ => [a] })
+            """);
+
+    [Fact]
+    public void NestedArraysOfAnnotatedAndInferredInt_AreAccepted() =>
+        AssertNoErrors("""
+            v25 := 2
+            v26: int := v25
+            m := [[v26, 2], [2, v25]]
+            """);
+
+    [Fact]
     public void ArrayInferredFromAnAnnotatedStruct_ReassignedALiteral_IsAccepted() =>
         AssertNoErrors(Structs + """
             a: A := A { x: 1 }
