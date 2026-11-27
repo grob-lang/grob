@@ -459,7 +459,8 @@ ubiquity not quality. Python owns education but is dynamically typed. Grob targe
 | D-460 | November 2026 | Compiler — type checker, bytecode emission; Deferred Work Register | **An `int` the checker accepts for a `float` is widened with `IntToFloat` wherever the compiler can see the target type, not only in operands, ternary and switch arms and arguments.** A binding, a `readonly`, a return, a struct field and its default, a parameter default, an assignment to an identifier, a struct field or an array element, a map literal's value, a switch's value pattern and an array literal's elements beside a `float` emit it through one helper, `VisitWidened`, which asks `GetExprType` for the value as a ternary arm does; a `const` folds the value instead, since it emits no code. The target is the declaration's own annotation or the type the checker already put on the assignment target, so the compiler copies no rule. A call through a function value and a call to an array or map method take their widening from the checker on `CallExpr.ResolvedBinding`. Found beyond R-58's list: the array and map literals, the two collections' methods and the switch pattern, where `2.0 switch { 2 => … }` matched nothing. Not done: a lambda's result (R-96), function types compared with `int` assignable to `float`, against D-326's invariance (R-97), a named function held in a binding (R-82), a `param`'s default (R-15). Rejected: a check at run time. R-58 closed. Count unchanged at 122. |
 | D-461 | November 2026 | Compiler — type checker; Deferred Work Register | **Two function types are compared invariantly at every parameter and return position that holds a scalar or a function type, as D-326 says.** `PositionAssignable` required only that each position be assignable as a value is, so `fn(int): int` was accepted for `fn(float): float` and the call through it stopped with an internal error; it now requires the same type, `int` for `float`, `T` for `T?` and `nil` for `T?` included, and compares a function-typed position through its nested shape, so `fn(fn(int): int): void` is refused for `fn(fn(float): float): void` at any depth. E0001, E0004 or E0005 as the position gives, no new code. `Unknown` stays permissive and a lambda's body stays a value: `FunctionTypeDescriptor.ReturnIsInferred` marks a return read from a lambda body, which keeps the value rules, so `() => nil` is still a `fn(): int?`; R-96's widening is unchanged. One program in 12,021 changed verdict, the reproducer, and none tracked in the repository. Compared by flat kind only, with no element, field or value types: an array, struct or map in a function type's position, and a function held in an array or map, which carries no shape; filed as R-98. Rejected: invariance for a lambda's body, which refuses `() => nil` for `fn(): int?`. R-97 closed. Count unchanged at 122. _(the flat-kind comparison and the shapeless array element and map value superseded by D-463, which compares them and carries the shape; a map literal still takes no function type, R-100)_ |
 | D-462 | November 2026 | VM — exception unwinding; Deferred Work Register | **A `finally`'s `throw` that replaces a fault nothing catches is what the run reports, as E5904 naming the replacement at the fault's line and column.** D-275 makes a `throw` from a `finally` replace the error in flight. A fault the VM or a native raised went through the handler walk with only a yes or no back, so when a `finally` replaced it and nothing caught the replacement, the fault site raised its own diagnostic and the replacement was lost; an outer `catch` already received it. `TryRaiseRuntimeGrobError` now raises E5904 itself when the walk ends with another error, and the `Call` arm does the same for a callback's error it routes on (D-458). The position is the fault's, as a replaced `throw` is reported at the first `throw` (D-458 Decision 2). A `finally` that does not throw leaves the fault its own code, and an internal error still skips every `finally` (D-459 Decision 6). No new opcode or code. Rejected: the replacement's own `throw` line, which would move a replaced `throw` too. R-99 filed and closed. Count unchanged at 122. |
-| D-463 | November 2026 | Compiler — type checker; Deferred Work Register | **A struct in a function type's parameter or return is compared by its declared name, and an array or a map there, the element of an array of functions and the value of a map of functions by their element and value types.** `FunctionTypeDescriptor` carries a `PositionIdentity` for each position, a struct's declared name, an array's element descriptor or a map's value descriptor, compared invariantly beside the kinds D-461 compares, and `ArrayTypeDescriptor` and `MapTypeDescriptor` carry a function element's or value's shape. A function type's positions resolve as a signature's do, so a struct position is a struct, not `unknown`. The shape follows an element out of the array or map through `fs[0]`, `m[k]`, `for…in`, `first`, `last`, `get`, `values` and a call's result; an array literal combines its elements' shapes, and a nested one its inner arrays', by one rule at every depth and in any order: an element of unknown type, an untracked function and an array of unknown contents give no constraint and leave no shape published, and only an empty literal takes its siblings'. `append`, `insert`, `set` and an index assignment compare the shape. A call through a function value compares an array argument's element type and a struct argument's name, as a direct call does (R-57 in part). A lambda's result keeps the value rules, its struct, array or map identity included. A store into an element or a map value ends an inferred return as an assignment does, by D-461's rule (Decision 5), where both the stored value's shape and the collection's are tracked; a value with no tracked shape is stored by its flat kind and changes nothing, and so does a store refused for its value, its `insert` index or its `set` key, or made through an undefined index or key. E0001, E0004 or E0005 as the position gives, no new code. Not done, and filed or extended: a map literal's type arguments, R-100; assignment and a map argument, R-101; a block lambda's earlier returns, R-102; a struct field's array, R-89; an aliased array of inferred lambdas, R-96; a lambda element given a widened argument, R-63. Supersedes D-461 in part. R-98 closed; R-86 narrowed, its nested literal now type-checking. Count unchanged at 122. |
+| D-463 | November 2026 | Compiler — type checker; Deferred Work Register | **A struct in a function type's parameter or return is compared by its declared name, and an array or a map there, the element of an array of functions and the value of a map of functions by their element and value types.** `FunctionTypeDescriptor` carries a `PositionIdentity` for each position, a struct's declared name, an array's element descriptor or a map's value descriptor, compared invariantly beside the kinds D-461 compares, and `ArrayTypeDescriptor` and `MapTypeDescriptor` carry a function element's or value's shape. A function type's positions resolve as a signature's do, so a struct position is a struct, not `unknown`. The shape follows an element out of the array or map through `fs[0]`, `m[k]`, `for…in`, `first`, `last`, `get`, `values` and a call's result; an array literal combines its elements' shapes, and a nested one its inner arrays', by one rule at every depth and in any order: an element of unknown type, an untracked function and an array of unknown contents give no constraint and leave no shape published, and only an empty literal takes its siblings'. `append`, `insert`, `set` and an index assignment compare the shape. A call through a function value compares an array argument's element type and a struct argument's name, as a direct call does (R-57 in part). A lambda's result keeps the value rules, its struct, array or map identity included. A store into an element or a map value ends an inferred return as an assignment does, by D-461's rule (Decision 5), where both the stored value's shape and the collection's are tracked; a value with no tracked shape is stored by its flat kind and changes nothing, and so does a store refused for its value, its `insert` index or its `set` key, or made through an undefined index or key. E0001, E0004 or E0005 as the position gives, no new code. Not done, and filed or extended: a map literal's type arguments, R-100; assignment and a map argument, R-101; a block lambda's earlier returns, R-102; a struct field's array, R-89; an aliased array of inferred lambdas, R-96; a lambda element given a widened argument, R-63. Supersedes D-461 in part. R-98 closed; R-86 narrowed, its nested literal now type-checking. Count unchanged at 122. _(R-86's ternary half closed by D-464)_ |
+| D-464 | November 2026 | Compiler — type checker; Deferred Work Register | **An assignment to an array or a map, a field's value and default, a map argument and a map return are compared by the array's element type and the map's value type, and a call's map result carries its value type.** `CollectionIdentityAssignable` is `ArrayElementAssignable` or `MapValueAssignable` by the target's kind, the binding's own rule, and every store goes through it: an assignment to a binding, a parameter or a declared type's field, a field's value and default, a parameter's default, an argument to a declared function and a return. `ResolvedFieldInfo` carries a map field's value descriptor. A declared function's or a function value's map return records its value type on the call, so `use(make())` with mismatched map values is E0004 and `m := make()` carries the type onward; a declared map return is checked, as an array return is. An array literal names a struct element's identity only, where an annotated scalar's annotation read as one, which closes R-86's ternary half, its nested half fixed by D-463's review round, and an `Error` element is permissive, so a literal reports once. E0001, E0004 or E0005 as the site gives, no new code. Not done, and filed or extended: an assignment to a struct field by the struct's name, R-103; an assignment to an array's or a string's property, R-104; a field read's descriptors and an anonymous struct's fields, R-89. R-101 and R-86 closed. Count unchanged at 122. |
 
 ---
 
@@ -19818,6 +19819,148 @@ method's function shape), D-451 and D-453 (the oracle), D-420 (the register) and
 
 ---
 
+### D-464 — An assignment to an array or a map, a field's value and default, a map argument and a map return are compared by the array's element type and the map's value type, and a call's map result carries its value type; R-101 and R-86 closed (November 2026)
+
+Area: Compiler — type checker; Deferred Work Register
+Supersedes: none
+Superseded by: none
+Refines: D-351, D-463
+
+**A bug fix with no opcode, no code, no token, no AST node and no grammar production**; the
+count stays at 122. D-463 filed the defect as R-101 without changing what the checker accepts for
+it. This entry changes it, the eighth of the stacked fixes to the crash oracle's findings, after
+D-457 to D-463.
+
+**The defect.** A binding's `:=` compared an array's element type (D-351) and a map's value type.
+Every other store compared the flat kind, which is the same for every array and every map, and a
+call's map result carried no value descriptor at all. Measured through `grob run` at `2d12ef4`,
+the revision this branch starts from: `xs: int[] := [1]` then `xs = ["a"]` type-checked and printed
+`a`, as did `t.xs = ["a"]` with `xs` an `int[]` field and `type T { xs: int[] = ["a"] }` read
+through `T {}`; `m = map<string, string>{ "k": "a" }` on a `map<string, int>` was accepted; `fn
+f(m: map<string, int>): int` called as `f(map<string, string>{ "k": "a" })` printed `a` from a
+function declared to return `int`. With `fs: (fn(float): float)[]` and `gs: (fn(int): int)[]`,
+`fs = gs` type-checked, where `hs: (fn(float): float)[] := gs` is refused (D-463), and `fs[0](2.5)`
+stopped with `GrobValue kind mismatch: expected Int, actual Float`. With `make: fn(): map<string,
+string>` and `use: fn(map<string, int>): int`, `use(make())` type-checked. Three sites the row did
+not name had the same gap: a map-typed field's construction value, `T { m: map<string, string>{ … } }`
+for `map<string, int>`; a map parameter's default; and a function declared to return `map<string,
+int>` that returned a map of strings, which a returned array already refuses. Compound assignment
+and an index assignment were already right: `xs += ["a"]` is E0002 and `xs[0] = ["a"]` on an
+`int[][]` E0001.
+
+**Decision 1 — one check for every store.** `CollectionIdentityAssignable` takes the target's
+kind and its array or map descriptor and returns `ArrayElementAssignable` or `MapValueAssignable`
+for the value, so the rule is the binding's own, with its permissiveness for a missing or `unknown`
+descriptor and without `int` → `float` widening of an element. Every store goes through it: an
+assignment to a binding or a parameter, which compares the descriptors the symbol records; an
+assignment to a declared type's field, which compares the field's declared descriptors
+(`ResolvedFieldInfo` carries a map field's value descriptor now, beside the array's); a field's
+value in a construction and its default, which share `IsFieldValueCompatible` where the default
+compared the flat kind and the struct's name before; a parameter's default; an argument to a
+declared function, E0004; and a returned value, E0005. A call through a function value used its own
+copy of the array and map comparisons since D-463 and uses this one. Each reports the code its site
+reported for a flat mismatch, E0001 for an assignment, a field and a default, E0004 for an argument
+and a default, E0005 for a return, at the value's range. The array literal widens its own elements
+(D-460), so `xs: float[] := [1.5]` then `xs = [1, 2.5]` is accepted and runs, and `xs = [1, 2]` is
+E0001, as `xs: float[] := [1, 2]` is. An array of functions assigned an array of another shape is E0001,
+as it is for a binding's initialiser (D-463).
+
+**Decision 2 — a call's map result carries its value type.** `_callResultMapDescriptors` records
+it for a call to a declared function, from the return annotation's descriptor, which the checker
+resolved and discarded, and for a call through a function value, from `ReturnIdentity`, as the
+array's does. `MapDescriptorOf` reads it, so `use(make())` is E0004 with a map of another value
+type, `m := make()` carries the type onward, and `make()["k"]` and `for k, v in make()` are typed
+as the value type, where they were `unknown`. A native's map result still carries none: no native
+returns a map whose value type a consumer needs. A declared return is trusted by its calls from
+here, so it is enforced: `_functionReturnMapDescriptors` is the map twin of the array stack and a
+returned map is checked against it, as a returned array has been (D-351). One test of D-463 changes
+with it: `k: fn(): map<string, float> := () => mk()` with `mk(): map<string, int>` was accepted
+for want of a descriptor on the call, and is E0001.
+
+**Decision 3 — two defects the stricter check met.** An array literal took the first element's
+`GetStructTypeName` as the element's identity, and for an annotated scalar binding that is its
+annotation: `v: string := "a"` then `xs := [v]` gave `xs` the element identity `string`, which `["k"]`
+does not carry, so `xs = ["k"]` was refused. The binding's own check never met it, since the target
+there is an annotation. Only a struct kind names its element now. **This closes R-86**: with
+`a: int := 5` and `b := 0`, `n > 0 ? [b] : [a]` was E0002 and, with `v26: int := v25`,
+`[[v26, 2], [2, v25]]` was E0001, because `[a]` and `[v26, 2]` carried the element identity `int`
+and `[b]` and `[2, v25]` none. The nested half was already fixed by D-463's review round for
+PR #281 (`cbee6a8`), whose inner arrays combine and pass a name only one side carries; this entry
+fixes the ternary half, where the arms are compared one way, and the same ternary written as a
+switch expression. All three are accepted and run. R-86 was filed against the oracle's generator, which writes ternaries and switch
+expressions over scalars only because of it (D-451); the generator is unchanged. The second defect:
+a literal whose elements disagreed, `[1, "a"]`, carries an `Error` element kind, which `ArrayElementAssignable` took for a
+mismatch, so `xs: int[] := [1, "a"]` reported the literal and the binding both; `Error` is
+permissive beside `Unknown`, one diagnostic for the cause.
+
+**What stays as it was.** A field read carries no element or value descriptor (R-89), so an array or a
+map read from a field is not compared, and `n: map<string, string> := t.m` with `m` a
+`map<string, int>` field is accepted, extending R-89. An assignment to an anonymous struct's field is not
+compared either: its fields are known from the first literal of their shape, which a later literal of
+the same shape and another element type shares, so `#{ v: ["x"] }` takes the element type of an
+earlier `#{ v: [1] }`; only a declared type's fields are. A lambda-built array compares its element as
+before, so R-96's aliased array of inferred lambdas is untouched and the question of its variance is
+still R-96's.
+
+**What is not done, and where it is recorded.** An assignment to a struct field is not compared by
+the struct's name, where a construction is: `h.a = B { y: 2 }` with `a: A` type-checks and `h.a.x`
+stops with `GetProperty: struct 'B' has no field 'x'`, R-103. An assignment to a property of an
+array or a string, `xs.length = 2`, type-checks and stops with `SetProperty on non-struct receiver
+of kind Array`, R-104. Neither is array or map identity, and each is filed with the check that would
+refuse it.
+
+**Blast radius.** Every `.grob` file the repository and its scratch sessions hold was run through
+the crash oracle's `check` before and after on one machine: 12,108 programs gave a verdict both
+times, the 165 tracked in the repository, among them the error examples, the native-probe fixtures,
+the validation scripts and the benchmark fixtures. No tracked program changed. Thirty-four scratch
+programs did. Twenty-seven are reproducers or probes of this row, the 19 of this branch and 8 of
+earlier sessions, from `Clean` to `Diagnostics` and, for the two that stopped with an internal
+error, from `Finding` to `Diagnostics`. The other seven are R-86's, the oracle generator's and the
+triage session's ternaries and nested literals of an annotated and an inferred `int`, from
+`Diagnostics` to accepted: five now run clean and two reach a run-time error the oracle allows.
+A fixed pilot campaign of 4,000 programs on seed 101, 2,000 of them generated, gave the same outcomes for the generated
+half before and after, none with a diagnostic, so the generator emits no reassignment this
+check refuses. The first run of that pilot found the one that does: a generated `v29 := [v25, …]`
+with `v25: string`, reassigned a literal, which Decision 3's first defect refused and which is
+fixed. The pilot's eleven generated findings, `GrobValue kind mismatch: expected Float, actual
+Int`, are the same before and after, so not this change's. The whole suite passes.
+**Not measured**: the benchmark gate, which is Chris's; the change adds a descriptor comparison at
+each assignment, field, default, argument and return of an array or a map, all in the checker.
+
+**Rejected.** A second copy of the rule for each site, which is how the gap arose. Giving a field
+read its descriptors here, which changes what ordinary field reads type as and is R-89's.
+Comparing an anonymous struct's field by the first literal's element type, which would refuse a
+correct program. Leaving the map return unchecked, which makes the call-result descriptor a claim
+nothing enforces.
+
+**Tests.** `TypeCheckerCollectionAssignmentTests` in `Grob.Compiler.Tests` asserts code, line and
+column for each refusal: an array assigned as a literal, a binding, a call's result and an inferred
+array, an array of structs, a nested array, a nullable array, a parameter, an array of functions
+of another shape as a literal and as an array; a map assigned as a literal, a binding, an inferred
+map, a nested array value, a struct value and a parameter; an array field assigned, defaulted and
+constructed and a map field assigned, defaulted and constructed, an array of functions field
+among them; a map argument as a literal, a binding and a struct value, a map parameter's default
+and a returned map; a call's map result through a declared function and through a function value,
+assigned and bound to an annotation and indexed. Beside them what passes: each same-typed
+assignment, the widening literal, an array of functions of the same shape, a field's same-typed
+forms, a map argument and result of the same value type through both call forms, the empty literal,
+an anonymous struct's field, an array with no element descriptor, a scalar-annotated element
+reassigned a literal and R-86's ternary, switch expression and nested literal, with compound and
+index assignment pinned as they were. `CollectionAssignmentTests` in `Grob.Integration.Tests` runs
+the row's reproducers through the CLI to their code, line, column and exit code `2`, and the
+same-typed forms and R-86's programs to their results.
+`SideChannelHelperExhaustivenessTests` pins `MapDescriptorOf`'s call arm for a map return and none
+for another.
+
+**Spec edits in this commit.** None to a spec document: D-351 states the element identity.
+`grob-open-questions.md`: R-101 and R-86 closed; R-103 and R-104 filed; R-89 extended.
+
+Cites D-351 (array element identity), D-463 (the shapes and the comparison this extends), D-460
+(literal widening), D-461 (a lambda's body as a value), D-451 and D-453 (the oracle), D-420 (the
+register) and D-308 (no new code).
+
+---
+
 
 ## Post-MVP Decisions
 
@@ -20047,7 +20190,13 @@ _(Full detail in `grob-vm-architecture.md`)_
 ---
 
 _This document is the authoritative decisions record for Grob._
-_November 2026 — D-463 added, with a source change. **A struct in a function type's position is compared by its_
+_November 2026 — D-464 added, with a source change. **An assignment to an array or a map, a field's value and default,_
+_a map argument and a map return are compared by the array's element type and the map's value type**, one check_
+_for every store, and a call's map result carries its value type: `xs = ["a"]` on an `int[]` is E0001, `f(map<string,_
+_string>{ … })` for a `map<string, int>` parameter E0004 and `use(make())` with mismatched map values E0004. An array_
+_literal names a struct element's identity only, so an annotated `int` and an inferred one make the same element type,_
+_which closes R-86's ternary half; D-463's review round fixed its nested half. R-101 and R-86 closed; R-103 and R-104 filed; R-89 extended. Count unchanged at 122._
+_Previous: November 2026 — D-463 added, with a source change. **A struct in a function type's position is compared by its_
 _declared name, and an array or a map there, the element of an array of functions and the value of a map of functions_
 _by their element and value types**: `fn(int[]): int` is refused for `fn(float[]): int`, `fn(A): int` for `fn(B): int` and_
 _`(fn(int): int)[]` for `(fn(float): float)[]`, and `fs[0]` carries its element's function type. A store into an_
