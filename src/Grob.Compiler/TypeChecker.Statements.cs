@@ -163,15 +163,15 @@ public sealed partial class TypeChecker {
     /// cognitive complexity under the analyser bar.
     /// </summary>
     private bool IsReturnValueIdentityCompatible(GrobType expected, Expression valueNode) {
-        bool isArrayReturn = expected == GrobType.Array || expected == GrobType.NullableArray;
-        if (isArrayReturn) {
-            // Array element type (D-351): the flat GrobType.Array tag alone does not
-            // distinguish int[] from string[], so a returned array whose element type
-            // disagrees with the declared return element type must still be rejected.
-            ArrayTypeDescriptor? expectedArrayDescriptor =
-                _functionReturnArrayDescriptors.TryPeek(out ArrayTypeDescriptor? peekedArray) ? peekedArray : null;
-            if (!ArrayElementAssignable(ArrayDescriptorOf(valueNode), expectedArrayDescriptor)) return false;
-        }
+        // Array element type (D-351) and map value type (D-464): the flat GrobType.Array or
+        // GrobType.Map tag alone does not distinguish int[] from string[] or map<string, int>
+        // from map<string, string>, so a returned collection whose element or value type
+        // disagrees with the declared return's must still be rejected.
+        ArrayTypeDescriptor? expectedArrayDescriptor =
+            _functionReturnArrayDescriptors.TryPeek(out ArrayTypeDescriptor? peekedArray) ? peekedArray : null;
+        MapTypeDescriptor? expectedMapDescriptor =
+            _functionReturnMapDescriptors.TryPeek(out MapTypeDescriptor? peekedMap) ? peekedMap : null;
+        if (!CollectionIdentityAssignable(expected, expectedArrayDescriptor, expectedMapDescriptor, valueNode)) return false;
         // Struct nominal identity (fix/compiler-struct-nominal-identity, Site C): the flat
         // GrobType.Struct tag alone does not distinguish the declared return type's struct
         // name from a differently-named struct actually returned.
@@ -216,7 +216,7 @@ public sealed partial class TypeChecker {
             GrobType rhsType = Visit(node.Value);
             if (fieldType is not (GrobType.Unknown or GrobType.Error) &&
                 rhsType is not (GrobType.Unknown or GrobType.Error) &&
-                !IsAssignableToFunctionShape(rhsType, node.Value, fieldType, ExpressionDescriptor(memberTarget))) {
+                !IsAssignableToField(memberTarget, fieldType, rhsType, node.Value)) {
                 _diagnostics.Add(Diagnostic.Of(PickAssignabilityError(rhsType, fieldType),
                     node.Value.Range,
                     $"Cannot assign '{TypeName(rhsType)}' to field of type '{TypeName(fieldType)}'."));
@@ -248,7 +248,7 @@ public sealed partial class TypeChecker {
         // also permissive — it could be the right type at runtime; the VM validates.
         if (symbol.Type != GrobType.Error && symbol.Type != GrobType.Unknown &&
             valueType != GrobType.Error && valueType != GrobType.Unknown &&
-            !IsAssignableToFunctionShape(valueType, node.Value, symbol.Type, symbol.FunctionDescriptor)) {
+            !IsAssignableToBinding(symbol, valueType, node.Value)) {
             EmitError(PickAssignabilityError(valueType, symbol.Type),
                 $"Cannot assign value of type '{TypeName(valueType)}' to binding '{target.Name}' of type '{TypeName(symbol.Type)}'.",
                 node.Value.Range);
@@ -351,6 +351,33 @@ public sealed partial class TypeChecker {
     /// </summary>
     private Symbol? StoreRootSymbol(IdentifierExpr id) =>
         LookupSymbol(id.Name) is { DeclarationNode: not ReadonlyDecl } symbol ? symbol : null;
+
+    /// <summary>
+    /// Whether <paramref name="value"/> may be assigned to <paramref name="symbol"/>, a
+    /// binding or a parameter: its kind and a function type's shape
+    /// (<see cref="IsAssignableToFunctionShape"/>), then the array element type or map value
+    /// type the symbol records, as its <c>:=</c> or annotation compared (D-464). A symbol
+    /// whose element or value type is not known compares neither.
+    /// </summary>
+    private bool IsAssignableToBinding(Symbol symbol, GrobType valueType, Expression value) =>
+        IsAssignableToFunctionShape(valueType, value, symbol.Type, symbol.FunctionDescriptor) &&
+        CollectionIdentityAssignable(symbol.Type, symbol.ArrayDescriptor, symbol.MapDescriptor, value);
+
+    /// <summary>
+    /// Whether <paramref name="value"/> may be assigned to the struct field
+    /// <paramref name="target"/> names, of kind <paramref name="fieldType"/>: its kind and a
+    /// function field's shape, then the array element type or map value type the field's
+    /// declaration records (D-464). Only a declared type's field is compared: an anonymous
+    /// struct's fields are known from the first literal of their shape, which a later literal
+    /// of the same shape and another element type shares, so they stay permissive.
+    /// </summary>
+    private bool IsAssignableToField(MemberAccessExpr target, GrobType fieldType, GrobType valueType, Expression value) {
+        ResolvedFieldInfo? declared = GetStructTypeName(target.Target) is { } typeName
+            ? _userTypeRegistry.TryGet(typeName)?.Fields.FirstOrDefault(f => f.Name == target.Member)
+            : null;
+        return IsAssignableToFunctionShape(valueType, value, fieldType, ExpressionDescriptor(target)) &&
+            CollectionIdentityAssignable(fieldType, declared?.ArrayDescriptor, declared?.MapDescriptor, value);
+    }
 
     /// <summary>
     /// Whether a value of <paramref name="valueType"/> may be assigned to a binding,

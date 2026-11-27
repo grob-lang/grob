@@ -611,11 +611,12 @@ public sealed partial class TypeChecker {
         // additionally recognises a struct-typed return (Sprint 6 close) and flows the
         // declared name via _callResultStructNames so `box := makeBox()` resolves field
         // access the same way a direct struct-construction initialiser already does.
-        (GrobType resultKind, string? resultStructName, FunctionTypeDescriptor? resultDesc, ArrayTypeDescriptor? resultArrayDesc, MapTypeDescriptor? _) =
+        (GrobType resultKind, string? resultStructName, FunctionTypeDescriptor? resultDesc, ArrayTypeDescriptor? resultArrayDesc, MapTypeDescriptor? resultMapDesc) =
             ResolveSignatureType(fn.ReturnType);
         if (resultDesc is not null) _callResultDescriptors[node] = resultDesc;
         if (resultStructName is not null) _callResultStructNames[node] = resultStructName;
         if (resultArrayDesc is not null) _callResultArrayDescriptors[node] = resultArrayDesc;
+        if (resultMapDesc is not null) _callResultMapDescriptors[node] = resultMapDesc;
         node.ResolvedReturnType = resultKind;
         return resultKind;
     }
@@ -685,6 +686,11 @@ public sealed partial class TypeChecker {
         }
         if (calleeDescriptor.ReturnIdentity?.ArrayDescriptor is { } returnArrayDescriptor) {
             _callResultArrayDescriptors[node] = returnArrayDescriptor;
+        }
+        // D-464: and a map return carries its value type, so an argument, an assignment or
+        // an annotation given the result is compared by it.
+        if (calleeDescriptor.ReturnIdentity?.MapDescriptor is { } returnMapDescriptor) {
+            _callResultMapDescriptors[node] = returnMapDescriptor;
         }
         // '?.' gives nil when the field holds nil, so the call's result may be nil too.
         GrobType returnType = mayBeNil
@@ -819,9 +825,8 @@ public sealed partial class TypeChecker {
     /// Whether one argument of a call through a function value fits the parameter at
     /// <paramref name="index"/>: its kind, with a function-typed parameter's shape, then an
     /// array parameter's element type, a map parameter's value type and a struct parameter's
-    /// name, which the function type records (D-463). A direct call checks the array and
-    /// the struct (<see cref="CheckBoundArgumentType"/>) but not yet the map, which R-101
-    /// records.
+    /// name, which the function type records (D-463). A direct call checks the same
+    /// (<see cref="CheckBoundArgumentType"/>, D-464).
     /// </summary>
     private bool IsFunctionValueArgumentCompatible(
             GrobType argType, Expression argExpr, FunctionTypeDescriptor descriptor, int index) {
@@ -830,15 +835,8 @@ public sealed partial class TypeChecker {
             return false;
         }
         PositionIdentity? identity = descriptor.ParameterIdentityAt(index);
-        if (paramType is GrobType.Array or GrobType.NullableArray &&
-                !ArrayElementAssignable(ArrayDescriptorOf(argExpr), identity?.ArrayDescriptor)) {
-            return false;
-        }
-        if (paramType is GrobType.Map or GrobType.NullableMap &&
-                !MapValueAssignable(MapDescriptorOf(argExpr), identity?.MapDescriptor)) {
-            return false;
-        }
-        return !IsStructNominalMismatch(paramType, identity?.NamedTypeName, argExpr);
+        return CollectionIdentityAssignable(paramType, identity?.ArrayDescriptor, identity?.MapDescriptor, argExpr) &&
+            !IsStructNominalMismatch(paramType, identity?.NamedTypeName, argExpr);
     }
 
     /// <summary>
@@ -1962,11 +1960,10 @@ public sealed partial class TypeChecker {
         // annotation resolves to a concrete struct kind instead of Unknown; otherwise a
         // non-struct argument to a struct parameter (takesConfig(1)) silently bypasses E0004
         // because the permissive Unknown short-circuits the assignability check (Sprint 6 close).
-        (GrobType paramType, string? paramNamedTypeName, FunctionTypeDescriptor? paramDesc, ArrayTypeDescriptor? paramArrayDesc, MapTypeDescriptor? _) = fn.Parameters[paramIndex].Type is not null
+        (GrobType paramType, string? paramNamedTypeName, FunctionTypeDescriptor? paramDesc, ArrayTypeDescriptor? paramArrayDesc, MapTypeDescriptor? paramMapDesc) = fn.Parameters[paramIndex].Type is not null
             ? ResolveSignatureType(fn.Parameters[paramIndex].Type!)
             : (GrobType.Unknown, null, null, null, null);
         bool isFunctionParam = paramType == GrobType.Function || paramType == GrobType.NullableFunction;
-        bool isArrayParam = paramType == GrobType.Array || paramType == GrobType.NullableArray;
         bool compatible;
         if (isFunctionParam) {
             FunctionTypeDescriptor? argDesc = argExpr is not null ? InitialiserDescriptor(argExpr) : null;
@@ -1974,11 +1971,12 @@ public sealed partial class TypeChecker {
         } else {
             compatible = TypesAreAssignable(argType, paramType);
         }
-        // Array element type (D-351): the flat GrobType.Array tag alone does not
-        // distinguish int[] from string[], so an argument whose element type disagrees
-        // with the parameter's declared element type must still be rejected.
-        if (compatible && isArrayParam && argExpr is not null &&
-                !ArrayElementAssignable(ArrayDescriptorOf(argExpr), paramArrayDesc)) {
+        // Array element type (D-351) and map value type (D-464): the flat GrobType.Array
+        // tag alone does not distinguish int[] from string[], nor the flat GrobType.Map
+        // map<string, int> from map<string, string>, so an argument whose element or value
+        // type disagrees with the parameter's declared one must still be rejected.
+        if (compatible && argExpr is not null &&
+                !CollectionIdentityAssignable(paramType, paramArrayDesc, paramMapDesc, argExpr)) {
             compatible = false;
         }
         // Struct nominal identity (originally CodeRabbit review, PR #133, scoped to guid;
@@ -3214,7 +3212,7 @@ public sealed partial class TypeChecker {
 
             if (!haveFirst) {
                 elementKind = elemType;
-                elementNamedTypeName = GetStructTypeName(element);
+                elementNamedTypeName = StructIdentityOf(elemType, element);
                 haveFirst = true;
             } else {
                 elementKind = UnifyArrayElementType(elementKind, elemType, element.Range);
@@ -3244,6 +3242,20 @@ public sealed partial class TypeChecker {
             contents.Constraint?.ElementFunctionDescriptor);
         return GrobType.Array;
     }
+
+    /// <summary>
+    /// The name an array literal's first element gives the literal's element type: its
+    /// struct's name when <paramref name="kind"/> is a struct kind, named or anonymous,
+    /// nullable or not, the kinds whose declared name is an identity
+    /// (<see cref="GetStructTypeName"/>), and none otherwise (D-464). An annotated scalar
+    /// binding names its annotation too ('string', 'int'), which a literal of that element
+    /// type does not, so <c>xs := [v]</c> with <c>v: string</c> would refuse
+    /// <c>xs = ["k"]</c>.
+    /// </summary>
+    private string? StructIdentityOf(GrobType kind, Expression element) =>
+        kind is GrobType.Struct or GrobType.NullableStruct or GrobType.AnonStruct or GrobType.NullableAnonStruct
+            ? GetStructTypeName(element)
+            : null;
 
     /// <summary>
     /// An array descriptor whose element is unknown: what an element of unknown kind, or an

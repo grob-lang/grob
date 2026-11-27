@@ -17,9 +17,9 @@ namespace Grob.Compiler.Tests;
 /// without the matching <c>GroupingExpr</c>/<c>BinaryExpr {Operator: NilCoalesce}</c>/
 /// <c>TernaryExpr</c>/<c>SwitchExprNode</c> convention fails a test here rather than
 /// surfacing only as a user-facing regression. Deliberately does NOT assert every helper
-/// handles the same set — <c>MapDescriptorOf</c>'s lack of a <c>CallExpr</c> arm is by
-/// design (no map-returning native exists to carry a descriptor through), pinned as a
-/// "not handled" case rather than treated as a gap; the same applies to
+/// handles the same set — <c>MapDescriptorOf</c>'s <c>CallExpr</c> arm carries only a
+/// declared function's or function value's map return (D-464), a native's none; the same
+/// divergence applies to
 /// <c>GetFieldValueStructTypeName</c>'s and <c>SilentMapDescriptorOf</c>'s narrower arm
 /// sets relative to their pass-2 counterparts (<c>GetStructTypeName</c>/
 /// <c>MapDescriptorOf</c>) — see each helper's own section below.
@@ -383,10 +383,10 @@ public sealed class SideChannelHelperExhaustivenessTests {
 
     // =========================================================================
     // MapDescriptorOf (TypeChecker.cs) — the map-value-type side channel.
-    // Handled: IdentifierExpr, MapLiteralExpr, GroupingExpr, BinaryExpr{NilCoalesce},
-    // TernaryExpr, SwitchExprNode. Deliberately NOT handled: CallExpr — no
-    // map-returning native exists to carry a value descriptor through, so no arm is
-    // registered (a design choice, not a gap).
+    // Handled: IdentifierExpr, MapLiteralExpr, CallExpr (a declared function's or a function
+    // value's map return, D-464), GroupingExpr, BinaryExpr{NilCoalesce}, TernaryExpr,
+    // SwitchExprNode. A native call carries none: no map-returning native has a consumer
+    // that needs its value descriptor.
     // =========================================================================
 
     [Fact]
@@ -466,9 +466,25 @@ public sealed class SideChannelHelperExhaustivenessTests {
     }
 
     [Fact]
-    public void MapDescriptorOf_CallExpr_IsNotHandledByDesign() {
-        // The documented divergence: unlike ArrayDescriptorOf, MapDescriptorOf has no
-        // CallExpr arm at all — pinned here as intentional, not a residual gap.
+    public void MapDescriptorOf_CallExpr_MapReturn_ReturnsDescriptor() {
+        // D-464: a call to a function declared to return map<string, V> carries V, as
+        // ArrayDescriptorOf's CallExpr arm does for T[] (R-101).
+        (TypeChecker checker, CompilationUnit unit, DiagnosticBag bag) = CheckKeepInstance("""
+            fn make(): map<string, int> {
+                return map<string, int>{}
+            }
+            y := make()
+            """);
+        Assert.False(bag.HasErrors, FormatErrors(bag));
+
+        CallExpr call = Assert.IsType<CallExpr>(Collect(unit).Single(n => n is CallExpr));
+        MapTypeDescriptor descriptor = Assert.IsType<MapTypeDescriptor>(Invoke(checker, "MapDescriptorOf", call));
+        Assert.Equal(GrobType.Int, descriptor.ValueKind);
+    }
+
+    [Fact]
+    public void MapDescriptorOf_CallExpr_NonMapReturn_IsNull() {
+        // A call that returns no map has no value descriptor to carry.
         (TypeChecker checker, CompilationUnit unit, DiagnosticBag bag) = CheckKeepInstance("""
             fn one(): int {
                 return 1

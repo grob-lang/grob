@@ -1114,12 +1114,23 @@ public sealed class TypeCheckerFunctionTypeIdentityTests {
             """);
 
     [Fact]
-    public void LambdaReturningAnUntrackedMap_IsAccepted() =>
-        AssertNoErrors("""
+    public void LambdaReturningACallsMapOfAnotherValueType_IsE0001() =>
+        // A call's map result carries its value type since D-464 (R-101), so the lambda's
+        // result is compared as a map value is; it was accepted while the call carried none.
+        AssertSingleError("""
             fn mk(): map<string, int> {
                 return map<string, int>{}
             }
             k: fn(): map<string, float> := () => mk()
+            """, "E0001", 4, 32);
+
+    [Fact]
+    public void LambdaReturningACallsMapOfTheSameValueType_IsAccepted() =>
+        AssertNoErrors("""
+            fn mk(): map<string, int> {
+                return map<string, int>{}
+            }
+            k: fn(): map<string, int> := () => mk()
             """);
 
     [Fact]

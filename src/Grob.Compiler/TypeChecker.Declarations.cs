@@ -52,16 +52,15 @@ public sealed partial class TypeChecker {
         // _functionReturnStructNames is pushed in lockstep for named-struct returns
         // (fix/compiler-struct-nominal-identity, Site C) — never pushed for a lambda, see
         // that stack's declaration comment. _functionReturnArrayDescriptors mirrors it for
-        // T[] returns (D-351). ResolveSignatureType's 5th tuple element (Sprint 9 Increment
-        // C0b-1's map value descriptor) is discarded here — no consumer needs a returned
-        // map's value identity yet; there is no equivalent _functionReturnMapDescriptors
-        // stack to push it onto.
-        (GrobType returnKind, string? returnStructName, FunctionTypeDescriptor? returnDesc, ArrayTypeDescriptor? returnArrayDesc, MapTypeDescriptor? _) =
+        // T[] returns (D-351) and _functionReturnMapDescriptors for map<string, V> returns
+        // (D-464).
+        (GrobType returnKind, string? returnStructName, FunctionTypeDescriptor? returnDesc, ArrayTypeDescriptor? returnArrayDesc, MapTypeDescriptor? returnMapDesc) =
             ResolveSignatureType(node.ReturnType);
         _functionReturnTypes.Push(returnKind);
         _functionReturnDescriptors.Push(returnDesc);
         _functionReturnStructNames.Push(returnStructName);
         _functionReturnArrayDescriptors.Push(returnArrayDesc);
+        _functionReturnMapDescriptors.Push(returnMapDesc);
         _controlFrameFloors.Push(_controlFrames.Count);
         Visit(node.Body);
         _controlFrameFloors.Pop();
@@ -69,6 +68,7 @@ public sealed partial class TypeChecker {
         _functionReturnDescriptors.Pop();
         _functionReturnStructNames.Pop();
         _functionReturnArrayDescriptors.Pop();
+        _functionReturnMapDescriptors.Pop();
 
         _scopes.Pop();
         return GrobType.Unknown;
@@ -88,10 +88,10 @@ public sealed partial class TypeChecker {
             // Resolve the parameter type with its structural descriptor so a function-type
             // parameter default (action: fn(): int = () => "s") is checked structurally,
             // not merely as fn-to-fn (D-326; Fix H).
-            (GrobType paramType, string? paramStructName, FunctionTypeDescriptor? paramDesc, ArrayTypeDescriptor? paramArrayDesc, MapTypeDescriptor? _) =
+            (GrobType paramType, string? paramStructName, FunctionTypeDescriptor? paramDesc, ArrayTypeDescriptor? paramArrayDesc, MapTypeDescriptor? paramMapDesc) =
                 p.Type is not null ? ResolveSignatureType(p.Type) : (GrobType.Unknown, null, null, null, null);
             if (paramType != GrobType.Unknown && defaultType != GrobType.Error &&
-                    !IsParameterDefaultCompatible(paramType, paramStructName, paramDesc, paramArrayDesc, defaultType, p.DefaultValue)) {
+                    !IsParameterDefaultCompatible(paramType, paramStructName, paramDesc, (paramArrayDesc, paramMapDesc), defaultType, p.DefaultValue)) {
                 EmitError(ErrorCatalog.E0004,
                     $"Default value for parameter '{p.Name}' has type '{TypeName(defaultType)}', which is not assignable to '{TypeName(paramType)}'.",
                     p.DefaultValue.Range);
@@ -110,14 +110,12 @@ public sealed partial class TypeChecker {
     /// </summary>
     private bool IsParameterDefaultCompatible(
             GrobType paramType, string? paramStructName, FunctionTypeDescriptor? paramDesc,
-            ArrayTypeDescriptor? paramArrayDesc, GrobType defaultType, Expression defaultValue) {
+            (ArrayTypeDescriptor? Array, MapTypeDescriptor? Map) paramCollection, GrobType defaultType, Expression defaultValue) {
         bool isFunctionParam = paramType == GrobType.Function || paramType == GrobType.NullableFunction;
-        bool isArrayParam = paramType == GrobType.Array || paramType == GrobType.NullableArray;
         bool compatible = isFunctionParam
             ? TypesAreAssignable(defaultType, paramType, ExpressionDescriptor(defaultValue), paramDesc)
             : TypesAreAssignable(defaultType, paramType);
-        if (compatible && isArrayParam &&
-                !ArrayElementAssignable(ArrayDescriptorOf(defaultValue), paramArrayDesc)) {
+        if (compatible && !CollectionIdentityAssignable(paramType, paramCollection.Array, paramCollection.Map, defaultValue)) {
             compatible = false;
         }
         if (compatible && IsStructNominalMismatch(paramType, paramStructName, defaultValue)) {
@@ -151,7 +149,12 @@ public sealed partial class TypeChecker {
             (GrobType kind, string? namedTypeName, FunctionTypeDescriptor? fnDesc, ArrayTypeDescriptor? arrayDesc) =
                 ResolveFieldAnnotationType(field.Type);
             bool isRequired = field.DefaultValue is null;
-            resolvedFields.Add(new ResolvedFieldInfo(field.Name, kind, namedTypeName, field.Range, isRequired, fnDesc, arrayDesc));
+            // A map field's value descriptor (D-464), resolved quietly from the annotation as a
+            // map parameter's is; the other kinds carry none.
+            MapTypeDescriptor? mapDesc = kind is GrobType.Map or GrobType.NullableMap
+                ? ResolveMapValueDescriptor(field.Type)
+                : null;
+            resolvedFields.Add(new ResolvedFieldInfo(field.Name, kind, namedTypeName, field.Range, isRequired, fnDesc, arrayDesc, mapDesc));
         }
 
         // Type-check field default expressions and flag sibling-field references (E0013).
@@ -348,17 +351,17 @@ public sealed partial class TypeChecker {
     /// Reports whether <paramref name="valueExpr"/>'s value (already known to have
     /// <paramref name="valueType"/>) may be assigned to <paramref name="fieldInfo"/>'s
     /// declared field type — flat kind, then structural function descriptor (D-326),
-    /// array element type (D-351), and struct nominal identity in turn. Split from
-    /// <see cref="TypeCheckFieldValues"/> to keep that method's cognitive complexity
-    /// under the analyser bar.
+    /// array element type (D-351) or map value type (D-464), and struct nominal identity in
+    /// turn. Split from <see cref="TypeCheckFieldValues"/> to keep that method's cognitive
+    /// complexity under the analyser bar, and shared with a field's default
+    /// (<see cref="CheckSingleFieldDefault"/>).
     /// </summary>
     private bool IsFieldValueCompatible(ResolvedFieldInfo fieldInfo, GrobType valueType, Expression valueExpr) {
         bool isFunctionField = fieldInfo.Kind == GrobType.Function || fieldInfo.Kind == GrobType.NullableFunction;
-        bool isArrayField = fieldInfo.Kind == GrobType.Array || fieldInfo.Kind == GrobType.NullableArray;
         bool compatible = isFunctionField
             ? TypesAreAssignable(valueType, fieldInfo.Kind, ExpressionDescriptor(valueExpr), fieldInfo.FunctionDescriptor)
             : TypesAreAssignable(valueType, fieldInfo.Kind);
-        if (compatible && isArrayField && !ArrayElementAssignable(ArrayDescriptorOf(valueExpr), fieldInfo.ArrayDescriptor)) {
+        if (compatible && !CollectionIdentityAssignable(fieldInfo.Kind, fieldInfo.ArrayDescriptor, fieldInfo.MapDescriptor, valueExpr)) {
             compatible = false;
         }
         if (compatible && IsStructNominalMismatch(fieldInfo.Kind, fieldInfo.NamedTypeName, valueExpr)) {
@@ -402,20 +405,14 @@ public sealed partial class TypeChecker {
             return;
         }
         GrobType defaultType = Visit(defaultValue);
-        if (resolved.Kind != GrobType.Unknown && defaultType != GrobType.Error) {
-            bool isFunctionField = resolved.Kind == GrobType.Function || resolved.Kind == GrobType.NullableFunction;
-            FunctionTypeDescriptor? defaultDesc = ExpressionDescriptor(defaultValue);
-            bool compatible = isFunctionField
-                ? TypesAreAssignable(defaultType, resolved.Kind, defaultDesc, resolved.FunctionDescriptor)
-                : TypesAreAssignable(defaultType, resolved.Kind);
-            if (compatible && IsStructNominalMismatch(resolved.Kind, resolved.NamedTypeName, defaultValue)) {
-                compatible = false;
-            }
-            if (!compatible) {
-                EmitError(ErrorCatalog.E0001,
-                    $"Default value for field '{field.Name}' has type '{TypeName(defaultType)}', which is not assignable to '{TypeName(resolved.Kind)}'.",
-                    defaultValue.Range);
-            }
+        // A default is a value stored into the field as a construction's is (D-464), so one
+        // shared check decides both: the flat kind with a function field's shape, the array
+        // element or map value type, then the struct's name.
+        if (resolved.Kind != GrobType.Unknown && defaultType != GrobType.Error &&
+                !IsFieldValueCompatible(resolved, defaultType, defaultValue)) {
+            EmitError(ErrorCatalog.E0001,
+                $"Default value for field '{field.Name}' has type '{TypeName(defaultType)}', which is not assignable to '{TypeName(resolved.Kind)}'.",
+                defaultValue.Range);
         }
     }
 
