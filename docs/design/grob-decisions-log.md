@@ -19873,11 +19873,17 @@ type, `m := make()` carries the type onward, and `make()["k"]` and `for k, v in 
 as the value type, where they were `unknown`. A native's map result still carries none: no native
 returns a map whose value type a consumer needs. A declared return is trusted by its calls from
 here, so it is enforced: `_functionReturnMapDescriptors` is the map twin of the array stack and a
-returned map is checked against it, as a returned array has been (D-351). One test of D-463 changes
+returned map is checked against it, as a returned array has been (D-351). Phase 1.5 resolves the
+descriptor too, `SilentMapDescriptorOf` reading a direct call's declared map return, so a global
+`g := strings()` has its value type for a function declared above it: `return g` there, in a
+function declared to return another map, is E0005 where it was accepted for want of a descriptor
+(CodeRabbit). The array's twin is not fixed: a global `g := strings()` of an array return carries no
+element descriptor for such a function, so `fn wrong(): int[] { return g }` is accepted and a call
+of it is trusted to return `int`s, a hole that stood before this entry and is added to R-89. One test of D-463 changes
 with it: `k: fn(): map<string, float> := () => mk()` with `mk(): map<string, int>` was accepted
 for want of a descriptor on the call, and is E0001.
 
-**Decision 3 — two defects the stricter check met.** An array literal took the first element's
+**Decision 3 — defects the stricter check met.** An array literal took the first element's
 `GetStructTypeName` as the element's identity, and for an annotated scalar binding that is its
 annotation: `v: string := "a"` then `xs := [v]` gave `xs` the element identity `string`, which `["k"]`
 does not carry, so `xs = ["k"]` was refused. The binding's own check never met it, since the target
@@ -19891,7 +19897,14 @@ switch expression. All three are accepted and run. R-86 was filed against the or
 expressions over scalars only because of it (D-451); the generator is unchanged. The second defect:
 a literal whose elements disagreed, `[1, "a"]`, carries an `Error` element kind, which `ArrayElementAssignable` took for a
 mismatch, so `xs: int[] := [1, "a"]` reported the literal and the binding both; `Error` is
-permissive beside `Unknown`, one diagnostic for the cause.
+permissive beside `Unknown`, one diagnostic for the cause. A literal whose elements name two
+structs, which `CheckArrayElementIdentity` reports, or bring two nested element types or function
+shapes that conflict, which D-463's `CombineElementContents` reports by its `Conflicted` flag, takes
+the same `Error` element kind, so `xs: A[] := [B { y: 1 }, A { x: 2 }]` is one E0001 (CodeRabbit).
+So are D-463's annotated nested literal of conflicting arrays of functions,
+`fss: (fn(float): float)[][] := [[(n) => n], [g], [h]]`, and `rows: float[][] := [[1], [2.5]]` in
+either order, which reported the inner array and then the annotation; their tests in
+`TypeCheckerFunctionTypeIdentityTests` and `ArrayElementTypeCheckerTests` now assert the one error.
 
 **What stays as it was.** A field read carries no element or value descriptor (R-89), so an array or a
 map read from a field is not compared, and `n: map<string, string> := t.m` with `m` a
@@ -20192,10 +20205,11 @@ _(Full detail in `grob-vm-architecture.md`)_
 _This document is the authoritative decisions record for Grob._
 _November 2026 — D-464 added, with a source change. **An assignment to an array or a map, a field's value and default,_
 _a map argument and a map return are compared by the array's element type and the map's value type**, one check_
-_for every store, and a call's map result carries its value type: `xs = ["a"]` on an `int[]` is E0001, `f(map<string,_
-_string>{ … })` for a `map<string, int>` parameter E0004 and `use(make())` with mismatched map values E0004. An array_
+_for every store, and a call's map result carries its value type: `xs = ["a"]` on an `int[]` is E0001, a map of_
+_strings for a `map<string, int>` parameter E0004 and `use(make())` with mismatched map values E0004. An array_
 _literal names a struct element's identity only, so an annotated `int` and an inferred one make the same element type,_
-_which closes R-86's ternary half; D-463's review round fixed its nested half. R-101 and R-86 closed; R-103 and R-104 filed; R-89 extended. Count unchanged at 122._
+_which closes R-86's ternary half; D-463's review round fixed its nested half. R-101 and R-86 closed; R-103 and_
+_R-104 filed; R-89 extended. Count unchanged at 122._
 _Previous: November 2026 — D-463 added, with a source change. **A struct in a function type's position is compared by its_
 _declared name, and an array or a map there, the element of an array of functions and the value of a map of functions_
 _by their element and value types**: `fn(int[]): int` is refused for `fn(float[]): int`, `fn(A): int` for `fn(B): int` and_
