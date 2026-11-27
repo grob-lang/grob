@@ -578,10 +578,12 @@ public sealed class TypeCheckerFunctionTypeInvarianceTests {
             h: fn(): float := s.f
             """, "E0001", 6, 19);
 
+    // An element carries its shape since D-463 and keeps an inferred lambda's result, so
+    // the read is accepted as the binding k := () => 1 is: R-96's known gap, not a fix.
     [Fact]
-    public void ArrayElement_HoldingALambda_IsNotShownToMatchAFloatReturn() =>
-        AssertSingleError("""
+    public void ArrayElement_HoldingALambda_KeepsInferredReturnAndIsAccepted() =>
+        AssertNoErrors("""
             fs := [() => 1]
             h: fn(): float := fs[0]
-            """, "E0001", 2, 19);
+            """);
 }
