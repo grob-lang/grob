@@ -62,6 +62,18 @@ public sealed class FunctionTypeInvarianceTests {
             """, "E0001", 6, 19);
 
     [Fact]
+    public void ArrayElementStoredADeclaredReturnFunction_IsRefusedForAFloatReturnAtCompileTime() =>
+        AssertRefused("""
+            fn id(f: fn(): int): fn(): int {
+                return f
+            }
+            fs := [() => 1]
+            fs[0] = id(() => 2)
+            h: fn(): float := fs[0]
+            print(h() / 2)
+            """, "E0001", 6, 19);
+
+    [Fact]
     public void FloatFunctionBoundToIntFunction_IsRefusedAtCompileTime() =>
         AssertRefused("""
             fn use(g: fn(float): float): void {

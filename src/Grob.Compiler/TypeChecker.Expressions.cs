@@ -1258,11 +1258,12 @@ public sealed partial class TypeChecker {
     /// argument's struct name via <see cref="IsStructNominalMismatch"/>, and a nested-
     /// array element (int[][]) checks descriptor identity via
     /// <see cref="ArrayElementAssignable"/>, mirroring the typed-function-argument checks.
+    /// Returns whether the argument is accepted.
     /// </summary>
-    private void CheckArrayElementArgument(
+    private bool CheckArrayElementArgument(
             MemberAccessExpr memberAccess, GrobType argType, Expression argExpr, ArrayTypeDescriptor? descriptor) {
         if (descriptor is null || argType == GrobType.Error || argType == GrobType.Unknown) {
-            return;
+            return true;
         }
         // A function element takes only a function of the shape the array records, where
         // both shapes are tracked (D-463).
@@ -1286,6 +1287,19 @@ public sealed partial class TypeChecker {
             EmitError(ErrorCatalog.E0004,
                 $"Argument to '{memberAccess.Member}' has type '{argDisplay}', which is not assignable to element type '{elementDisplay}'.",
                 argExpr.Range);
+        }
+        return compatible;
+    }
+
+    /// <summary>
+    /// Checks the value <c>append</c> or <c>insert</c> stores, as
+    /// <see cref="CheckArrayElementArgument"/> does, and records an accepted store's effect
+    /// on the array's function shape (D-463).
+    /// </summary>
+    private void StoreArrayElementArgument(
+            MemberAccessExpr memberAccess, GrobType argType, Expression argExpr, ArrayTypeDescriptor? descriptor) {
+        if (CheckArrayElementArgument(memberAccess, argType, argExpr, descriptor)) {
+            RecordStoredFunctionProvenance(memberAccess.Target, argExpr);
         }
     }
 
@@ -1334,14 +1348,14 @@ public sealed partial class TypeChecker {
         switch (memberAccess.Member) {
             case "append":
                 if (MemberArgCountMatches(node, memberAccess, argTypes.Length, 1)) {
-                    CheckArrayElementArgument(memberAccess, argTypes[0], node.Arguments[0].Value, descriptor);
+                    StoreArrayElementArgument(memberAccess, argTypes[0], node.Arguments[0].Value, descriptor);
                     RecordWideningAt(node, 0, argTypes[0], descriptor?.ElementKind);
                 }
                 break;
             case "insert":
                 if (MemberArgCountMatches(node, memberAccess, argTypes.Length, 2)) {
                     CheckArrayIntArgument(memberAccess, argTypes[0], node.Arguments[0].Value, "index");
-                    CheckArrayElementArgument(memberAccess, argTypes[1], node.Arguments[1].Value, descriptor);
+                    StoreArrayElementArgument(memberAccess, argTypes[1], node.Arguments[1].Value, descriptor);
                     RecordWideningAt(node, 1, argTypes[1], descriptor?.ElementKind);
                 }
                 break;
@@ -1437,7 +1451,9 @@ public sealed partial class TypeChecker {
             case "set":
                 if (MemberArgCountMatches(node, memberAccess, argTypes.Length, 2)) {
                     CheckMapKeyArgument(memberAccess, argTypes[0], node.Arguments[0].Value);
-                    CheckMapValueArgument(memberAccess, argTypes[1], node.Arguments[1].Value, descriptor);
+                    if (CheckMapValueArgument(memberAccess, argTypes[1], node.Arguments[1].Value, descriptor)) {
+                        RecordStoredFunctionProvenance(memberAccess.Target, node.Arguments[1].Value);
+                    }
                     RecordWideningAt(node, 1, argTypes[1], descriptor?.ValueKind);
                 }
                 break;
@@ -1479,18 +1495,20 @@ public sealed partial class TypeChecker {
     /// <see cref="CheckMapEntryValue"/> (D-376) calls — so the map-literal and
     /// <c>set</c> value checks can never diverge in what they accept; only the
     /// diagnostic wording differs. A mismatch is <see cref="ErrorCatalog.E0004"/>,
-    /// never a new code; no descriptor available stays permissive (no check runs).
+    /// never a new code; no descriptor available stays permissive (no check runs). Returns
+    /// whether the value is accepted, so <c>set</c> records the store (D-463).
     /// </summary>
-    private void CheckMapValueArgument(
+    private bool CheckMapValueArgument(
             MemberAccessExpr memberAccess, GrobType argType, Expression argExpr, MapTypeDescriptor? descriptor) {
         if (descriptor is null || IsMapValueCompatible(argType, argExpr, descriptor)) {
-            return;
+            return true;
         }
         string argDisplay = GetStructTypeName(argExpr) ?? TypeName(argType);
         string valueDisplay = descriptor.ValueNamedTypeName ?? TypeName(descriptor.ValueKind);
         EmitError(ErrorCatalog.E0004,
             $"Argument to '{memberAccess.Member}' has type '{argDisplay}', which is not assignable to the map's value type '{valueDisplay}'.",
             argExpr.Range);
+        return false;
     }
 
     /// <summary>

@@ -586,4 +586,148 @@ public sealed class TypeCheckerFunctionTypeInvarianceTests {
             fs := [() => 1]
             h: fn(): float := fs[0]
             """);
+
+    // -----------------------------------------------------------------------
+    // A store into an element or a map value follows the same rule (D-463)
+    // -----------------------------------------------------------------------
+
+    [Fact]
+    public void ArrayElement_StoredADeclaredReturnFunction_LosesInferredReturn() =>
+        AssertSingleError("""
+            fn id(f: fn(): int): fn(): int { return f }
+            fs := [() => 1]
+            fs[0] = id(() => 2)
+            h: fn(): float := fs[0]
+            """, "E0001", 4, 19);
+
+    [Fact]
+    public void ArrayElement_StoredAnotherLambda_KeepsInferredReturnAndIsAccepted() =>
+        AssertNoErrors("""
+            fs := [() => 1]
+            fs[0] = () => 2
+            h: fn(): float := fs[0]
+            """);
+
+    [Fact]
+    public void ArrayElement_DeclaredReturnThenAnotherLambda_StaysDeclared() =>
+        AssertSingleError("""
+            fn id(f: fn(): int): fn(): int { return f }
+            fs := [() => 1]
+            fs[0] = id(() => 2)
+            fs[0] = () => 3
+            h: fn(): float := fs[0]
+            """, "E0001", 5, 19);
+
+    [Fact]
+    public void ArrayElement_StoredThroughAGrouping_LosesInferredReturn() =>
+        AssertSingleError("""
+            fn id(f: fn(): int): fn(): int { return f }
+            fs := [() => 1]
+            (fs)[0] = id(() => 2)
+            h: fn(): float := fs[0]
+            """, "E0001", 4, 19);
+
+    [Fact]
+    public void ArrayElement_AppendedADeclaredReturnFunction_LosesInferredReturn() =>
+        AssertSingleError("""
+            fn id(f: fn(): int): fn(): int { return f }
+            fs := [() => 1]
+            fs.append(id(() => 2))
+            h: fn(): float := fs[0]
+            """, "E0001", 4, 19);
+
+    [Fact]
+    public void ArrayElement_InsertedADeclaredReturnFunction_LosesInferredReturn() =>
+        AssertSingleError("""
+            fn id(f: fn(): int): fn(): int { return f }
+            fs := [() => 1]
+            fs.insert(0, id(() => 2))
+            h: fn(): float := fs[0]
+            """, "E0001", 4, 19);
+
+    [Fact]
+    public void ArrayElement_AppendedAnotherLambda_KeepsInferredReturnAndIsAccepted() =>
+        AssertNoErrors("""
+            fs := [() => 1]
+            fs.append(() => 2)
+            h: fn(): float := fs[0]
+            """);
+
+    [Fact]
+    public void ArrayElement_StoredANestedArraysElement_LosesInferredReturnAtThatDepth() =>
+        AssertSingleError("""
+            fn id(f: fn(): int): fn(): int { return f }
+            fss := [[() => 1]]
+            fss[0][0] = id(() => 2)
+            h: fn(): float := fss[0][0]
+            """, "E0001", 4, 19);
+
+    [Fact]
+    public void ArrayElement_RefusedStore_KeepsInferredReturnAndAddsNoSecondError() =>
+        AssertSingleError("""
+            fn id(f: fn(): string): fn(): string { return f }
+            fs := [() => 1]
+            fs[0] = id(() => "s")
+            h: fn(): float := fs[0]
+            """, "E0001", 3, 9);
+
+    [Fact]
+    public void ArrayElement_RefusedAppend_KeepsInferredReturnAndAddsNoSecondError() =>
+        AssertSingleError("""
+            fn id(f: fn(): string): fn(): string { return f }
+            fs := [() => 1]
+            fs.append(id(() => "s"))
+            h: fn(): float := fs[0]
+            """, "E0004", 3, 11);
+
+    [Fact]
+    public void ReadonlyArrayElement_RefusedStore_KeepsInferredReturnAndAddsNoSecondError() =>
+        AssertSingleError("""
+            fn id(f: fn(): int): fn(): int { return f }
+            readonly fs := [() => 1]
+            fs[0] = id(() => 2)
+            h: fn(): float := fs[0]
+            """, "E0204", 3, 1);
+
+    [Fact]
+    public void ArrayElement_StoredADeclaredReturnFunction_LeavesAnAliasTakenBeforeIt() =>
+        AssertNoErrors("""
+            fn id(f: fn(): int): fn(): int { return f }
+            fs := [() => 1]
+            ys := fs
+            fs[0] = id(() => 2)
+            h: fn(): float := ys[0]
+            """);
+
+    [Fact]
+    public void ArrayElement_StoredAValueWithNoTrackedShape_ChangesNothing() =>
+        AssertNoErrors("""
+            fs := [() => 1]
+            fs[0] = fs[0]
+            h: fn(): float := fs[0]
+            """);
+
+    // A map's value shape is always declared until a map literal takes a function type
+    // (R-100), so a store cannot be seen to clear it; these pin that the store's path
+    // keeps a declared value refused and a matching one accepted.
+    [Fact]
+    public void MapValue_StoredADeclaredReturnFunction_StaysDeclared() =>
+        AssertSingleError("""
+            fn id(f: fn(): int): fn(): int { return f }
+            fn use(m: map<string, fn(): int>): void {
+                m["k"] = id(() => 2)
+                m.set("j", id(() => 3))
+                h: fn(): float := m.values[0]
+            }
+            """, "E0001", 5, 23);
+
+    [Fact]
+    public void MapValueArray_StoredADeclaredReturnFunction_KeepsAMatchingReadAccepted() =>
+        AssertNoErrors("""
+            fn id(f: fn(): int): fn(): int { return f }
+            fn use(m: map<string, (fn(): int)[]>): void {
+                m["k"][0] = id(() => 2)
+                h: fn(): int := m["k"][0]
+            }
+            """);
 }
