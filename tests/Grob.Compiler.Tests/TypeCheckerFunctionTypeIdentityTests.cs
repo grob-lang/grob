@@ -992,4 +992,45 @@ public sealed class TypeCheckerFunctionTypeIdentityTests {
         AssertNoErrors("""
             k: fn(): float[] := () => [1.5]
             """);
+
+    // -----------------------------------------------------------------------
+    // A cleared provenance keeps the identities (D-461's rule with D-463's identities)
+    // -----------------------------------------------------------------------
+
+    [Fact]
+    public void Binding_ReassignedWithDeclaredReturn_KeepsTheReturnsStructIdentity() =>
+        AssertSingleError(Structs + """
+            fn id(f: fn(): A): fn(): A { return f }
+            k := () => A { x: 1 }
+            k = id(() => A { x: 2 })
+            h: fn(): B := k
+            """, "E0001", 6, 15);
+
+    [Fact]
+    public void Binding_ReassignedWithDeclaredReturn_KeepsTheReturnsArrayIdentity() =>
+        AssertSingleError("""
+            fn id(f: fn(): int[]): fn(): int[] { return f }
+            k := () => [1]
+            k = id(() => [2])
+            h: fn(): float[] := k
+            """, "E0001", 4, 21);
+
+    [Fact]
+    public void Binding_ReassignedWithNestedDeclaredReturn_KeepsTheNestedReturnsIdentity() =>
+        AssertSingleError(Structs + """
+            fn id(f: fn(): fn(): A): fn(): fn(): A { return f }
+            k := () => () => A { x: 1 }
+            k = id(() => () => A { x: 2 })
+            h: fn(): fn(): B := k
+            """, "E0001", 6, 21);
+
+    [Fact]
+    public void Binding_CombinedShapeReassignedWithDeclaredReturn_KeepsTheBoundsIdentity() =>
+        AssertSingleError(Structs + """
+            fn id(f: fn(int): A): fn(int): A { return f }
+            c := true
+            k := c ? (x) => x : (y) => A { x: 1 }
+            k = id((z) => A { x: 2 })
+            h: fn(int): B := k
+            """, "E0001", 7, 18);
 }
