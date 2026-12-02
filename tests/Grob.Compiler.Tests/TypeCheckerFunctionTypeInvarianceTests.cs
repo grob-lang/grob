@@ -707,6 +707,15 @@ public sealed class TypeCheckerFunctionTypeInvarianceTests {
             h: fn(): float := fs[0]
             """);
 
+    [Fact]
+    public void ArrayElement_StoredIntoAnArrayWithNoTrackedShape_ChangesNothing() =>
+        AssertNoErrors("""
+            g: fn(float): float := (x) => x
+            fs := [math.sqrt]
+            fs[0] = g
+            fs.append(g)
+            """);
+
     // A map's value shape is always declared until a map literal takes a function type
     // (R-100), so a store cannot be seen to clear it; these pin that the store's path
     // keeps a declared value refused and a matching one accepted.
@@ -716,10 +725,11 @@ public sealed class TypeCheckerFunctionTypeInvarianceTests {
             fn id(f: fn(): int): fn(): int { return f }
             fn use(m: map<string, fn(): int>): void {
                 m["k"] = id(() => 2)
+                (m)["i"] = id(() => 4)
                 m.set("j", id(() => 3))
                 h: fn(): float := m.values[0]
             }
-            """, "E0001", 5, 23);
+            """, "E0001", 6, 23);
 
     [Fact]
     public void MapValueArray_StoredADeclaredReturnFunction_KeepsAMatchingReadAccepted() =>

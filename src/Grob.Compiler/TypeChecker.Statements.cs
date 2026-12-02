@@ -287,9 +287,9 @@ public sealed partial class TypeChecker {
     /// by <see cref="FunctionTypeDescriptor.AfterAssigning"/>. <paramref name="collection"/> is
     /// the array or map the value goes into. The descriptor is replaced, never edited, and only
     /// on the binding the store goes through, so an alias taken before it keeps what it read
-    /// (R-96). Callers make no call for a refused store; a <c>const</c> or <c>readonly</c> root,
-    /// whose store E0204 refuses, a collection reached other than by index from a binding, and
-    /// a value with no tracked shape change nothing.
+    /// (R-96). Callers make no call for a refused store; a <c>readonly</c> root, whose store
+    /// E0204 refuses, a collection reached other than by index from a binding, a collection
+    /// with no tracked function shape and a value with no tracked shape change nothing.
     /// </summary>
     private void RecordStoredFunctionProvenance(Expression collection, Expression value) {
         if (InitialiserDescriptor(value) is not { } stored) return;
@@ -344,10 +344,11 @@ public sealed partial class TypeChecker {
 
     /// <summary>
     /// The binding a store into a collection goes through, or <see langword="null"/> for a
-    /// <c>const</c> or <c>readonly</c> one, whose store is refused (E0204) and changes nothing.
+    /// <c>readonly</c> one, whose store is refused (E0204) and changes nothing. A <c>const</c>
+    /// holds no array or map (D-289), so it needs no arm.
     /// </summary>
     private Symbol? StoreRootSymbol(IdentifierExpr id) =>
-        LookupSymbol(id.Name) is { DeclarationNode: not (ConstDecl or ReadonlyDecl) } symbol ? symbol : null;
+        LookupSymbol(id.Name) is { DeclarationNode: not ReadonlyDecl } symbol ? symbol : null;
 
     /// <summary>
     /// Whether a value of <paramref name="valueType"/> may be assigned to a binding,
