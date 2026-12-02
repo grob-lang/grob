@@ -459,7 +459,7 @@ ubiquity not quality. Python owns education but is dynamically typed. Grob targe
 | D-460 | November 2026 | Compiler — type checker, bytecode emission; Deferred Work Register | **An `int` the checker accepts for a `float` is widened with `IntToFloat` wherever the compiler can see the target type, not only in operands, ternary and switch arms and arguments.** A binding, a `readonly`, a return, a struct field and its default, a parameter default, an assignment to an identifier, a struct field or an array element, a map literal's value, a switch's value pattern and an array literal's elements beside a `float` emit it through one helper, `VisitWidened`, which asks `GetExprType` for the value as a ternary arm does; a `const` folds the value instead, since it emits no code. The target is the declaration's own annotation or the type the checker already put on the assignment target, so the compiler copies no rule. A call through a function value and a call to an array or map method take their widening from the checker on `CallExpr.ResolvedBinding`. Found beyond R-58's list: the array and map literals, the two collections' methods and the switch pattern, where `2.0 switch { 2 => … }` matched nothing. Not done: a lambda's result (R-96), function types compared with `int` assignable to `float`, against D-326's invariance (R-97), a named function held in a binding (R-82), a `param`'s default (R-15). Rejected: a check at run time. R-58 closed. Count unchanged at 122. |
 | D-461 | November 2026 | Compiler — type checker; Deferred Work Register | **Two function types are compared invariantly at every parameter and return position that holds a scalar or a function type, as D-326 says.** `PositionAssignable` required only that each position be assignable as a value is, so `fn(int): int` was accepted for `fn(float): float` and the call through it stopped with an internal error; it now requires the same type, `int` for `float`, `T` for `T?` and `nil` for `T?` included, and compares a function-typed position through its nested shape, so `fn(fn(int): int): void` is refused for `fn(fn(float): float): void` at any depth. E0001, E0004 or E0005 as the position gives, no new code. `Unknown` stays permissive and a lambda's body stays a value: `FunctionTypeDescriptor.ReturnIsInferred` marks a return read from a lambda body, which keeps the value rules, so `() => nil` is still a `fn(): int?`; R-96's widening is unchanged. One program in 12,021 changed verdict, the reproducer, and none tracked in the repository. Compared by flat kind only, with no element, field or value types: an array, struct or map in a function type's position, and a function held in an array or map, which carries no shape; filed as R-98. Rejected: invariance for a lambda's body, which refuses `() => nil` for `fn(): int?`. R-97 closed. Count unchanged at 122. |
 | D-462 | November 2026 | VM — exception unwinding; Deferred Work Register | **A `finally`'s `throw` that replaces a fault nothing catches is what the run reports, as E5904 naming the replacement at the fault's line and column.** D-275 makes a `throw` from a `finally` replace the error in flight. A fault the VM or a native raised went through the handler walk with only a yes or no back, so when a `finally` replaced it and nothing caught the replacement, the fault site raised its own diagnostic and the replacement was lost; an outer `catch` already received it. `TryRaiseRuntimeGrobError` now raises E5904 itself when the walk ends with another error, and the `Call` arm does the same for a callback's error it routes on (D-458). The position is the fault's, as a replaced `throw` is reported at the first `throw` (D-458 Decision 2). A `finally` that does not throw leaves the fault its own code, and an internal error still skips every `finally` (D-459 Decision 6). No new opcode or code. Rejected: the replacement's own `throw` line, which would move a replaced `throw` too. R-99 filed and closed. Count unchanged at 122. |
-| D-463 | November 2026 | Compiler — type checker; Deferred Work Register | **A struct in a function type's parameter or return is compared by its declared name, and an array or a map there, the element of an array of functions and the value of a map of functions by their element and value types.** `FunctionTypeDescriptor` carries a `PositionIdentity` for each position, a struct's declared name, an array's element descriptor or a map's value descriptor, compared invariantly beside the kinds D-461 compares, and `ArrayTypeDescriptor` and `MapTypeDescriptor` carry a function element's or value's shape. A function type's positions resolve as a signature's do, so a struct position is a struct, not `unknown`. The shape follows an element out of the array or map through `fs[0]`, `m[k]`, `for…in`, `first`, `last`, `get`, `values` and a call's result; an array literal combines its elements' shapes, and `append`, `insert`, `set` and an index assignment compare the shape. A call through a function value compares an array argument's element type and a struct argument's name, as a direct call does (R-57 in part). A lambda's result keeps the value rules, its struct, array or map identity included. E0001, E0004 or E0005 as the position gives, no new code. Not done, and filed or extended: a map literal's type arguments, R-100; assignment and a map argument, R-101; a block lambda's earlier returns, R-102; a struct field's array, R-89; an aliased array of inferred lambdas, R-96; a lambda element given a widened argument, R-63. R-98 closed. Count unchanged at 122. |
+| D-463 | November 2026 | Compiler — type checker; Deferred Work Register | **A struct in a function type's parameter or return is compared by its declared name, and an array or a map there, the element of an array of functions and the value of a map of functions by their element and value types.** `FunctionTypeDescriptor` carries a `PositionIdentity` for each position, a struct's declared name, an array's element descriptor or a map's value descriptor, compared invariantly beside the kinds D-461 compares, and `ArrayTypeDescriptor` and `MapTypeDescriptor` carry a function element's or value's shape. A function type's positions resolve as a signature's do, so a struct position is a struct, not `unknown`. The shape follows an element out of the array or map through `fs[0]`, `m[k]`, `for…in`, `first`, `last`, `get`, `values` and a call's result; an array literal combines its elements' shapes, and `append`, `insert`, `set` and an index assignment compare the shape. A call through a function value compares an array argument's element type and a struct argument's name, as a direct call does (R-57 in part). A lambda's result keeps the value rules, its struct, array or map identity included. A store into an element or a map value ends an inferred return as an assignment does, by D-461's rule (Decision 5). E0001, E0004 or E0005 as the position gives, no new code. Not done, and filed or extended: a map literal's type arguments, R-100; assignment and a map argument, R-101; a block lambda's earlier returns, R-102; a struct field's array, R-89; an aliased array of inferred lambdas, R-96; a lambda element given a widened argument, R-63. R-98 closed. Count unchanged at 122. |
 
 ---
 
@@ -19307,10 +19307,12 @@ and the binding keeps what it held, so the refusal is the one diagnostic; the sa
 assignment to a `const`, a `readonly` or a `for...in` variable, which E0201, E0202 and E0504 refuse
 and which changes nothing. `k := () => 1` then
 `h: fn(): float := k` is still accepted, as is a binding reassigned only with other lambdas; a
-ternary with one declared arm counts as declared. A struct field and an array element need
-nothing: a field's descriptor is its annotation and never inferred, and an element carries no
-descriptor (R-98), so reading `s.f` or `fs[0]` into a `fn(): float` binding is refused. A value
-with no tracked shape changes nothing, as assigning it directly is not compared either.
+ternary with one declared arm counts as declared. A struct field needs nothing: its descriptor is
+its annotation and never inferred, so reading `s.f` into a `fn(): float` binding is refused. An
+array element carries its shape since D-463 and keeps an inferred lambda's result, so
+`fs := [() => 1]` then `h: fn(): float := fs[0]` is accepted as the binding is (R-96); a store into
+an element or a map value ends it by the same rule as an assignment does (D-463, Decision 5). A
+value with no tracked shape changes nothing, as assigning it directly is not compared either.
 
 _The limit, recorded and not fixed._ The checker keeps no flow and walks in source order, so a
 reassignment in a function body it reaches after a read of the binding is not seen at that read.
@@ -19373,9 +19375,10 @@ amendment, the same two files run the review's program, refused at E0001 with it
 exit code `2`, and the compiler tests assert what stays accepted (the original lambda, a
 reassignment with another lambda, an alias taken before the reassignment, each also one level
 down and through a combined shape's return bound) and what is refused (a declared return assigned,
-then another lambda assigned; a ternary with a declared arm; an argument; a struct field; an array
-element; a nested declared return), with a refused assignment adding no second diagnostic and the
-later-function-body limit pinned as accepted.
+then another lambda assigned; a ternary with a declared arm; an argument; a struct field; a nested
+declared return), with a refused assignment adding no second diagnostic and the later-function-body
+limit pinned as accepted. The array-element test, written to refuse while R-98 was open, pins the
+acceptance D-463 gives it.
 The amendment moved no verdict among the 165 tracked `.grob` files, run through `check` before and
 after on one machine.
 
@@ -19574,6 +19577,24 @@ they refuse it for a named type: `a: A := #{ x: 1 }` is E0001 today. So `g: fn()
 makes an anonymous struct assignable to a named one, and this keeps the rule the checker already
 applies.
 
+**Decision 5 — a store into an element or a map value ends an inferred return, as an assignment
+does.** Added after review of the restack of #279 under this branch, by Chris's ruling. With an
+element's shape carried, the hole D-461's Decision 2 amendment closed for a binding opened through an
+array: `fs := [() => 1]`, then `fs[0] = id(() => 2)` with `id` returning a declared `fn(): int`,
+left the element's shape inferred, so `h: fn(): float := fs[0]` passed and `h() / 2` stopped with
+`expected Float, actual Int`. A store accepted by an index assignment, `append`, `insert` or `set`
+now replaces the collection binding's descriptor with one whose element or value shape is
+`FunctionTypeDescriptor.AfterAssigning` of the stored value, the one rule `Merge` applies: inferred
+only while every value stored was, and a declared return clears it for good. The replacement is
+rebuilt outwards through nested index levels and a grouping to the binding, so `fss[0][0] = …`
+clears the inner array's shape. A refused store and a store through a `const` or `readonly` root
+change nothing, and only the binding the store goes through is updated: `ys := fs` taken before
+it keeps what it read, which stays on R-96 with the alias it already records. A map's value shape
+is declared until a map literal takes a function type (R-100), so the map path changes nothing a
+script can see yet. `fs := [() => 1]` then `h: fn(): float := fs[0]` stays accepted, as the
+binding `k := () => 1` is (R-96). `AfterAssigning`'s copy keeps each `PositionIdentity`, at every
+level of the return and on the bound, so a cleared shape is still compared by its identities.
+
 **What is not done, and where it is recorded.** A map literal's type arguments do not take a
 function type, `map<string, fn(int): int>{}` being E2001: a grammar change, R-100. An assignment to
 an array or map binding or field, a struct field's default and a map argument to a declared function
@@ -19640,11 +19661,21 @@ Three tests in `TypeCheckerFunctionTypeTests` that relied on an array element ha
 use an anonymous struct's field, which still has none, and three more pin the array element's shape:
 a function of it is accepted where it was refused, and one of another shape is refused.
 `FunctionTypeIdentityTests` in `Grob.Integration.Tests` runs the row's reproducers through the CLI to
-their code, line, column and exit code `2`, and the matched shapes to their results.
+their code, line, column and exit code `2`, and the matched shapes to their results. For Decision 5,
+`TypeCheckerFunctionTypeInvarianceTests` asserts the refusal after a declared function is stored by
+an index assignment, through a grouping, by `append`, by `insert` and into a nested array, and that
+another lambda stored keeps the acceptance, a declared store followed by a lambda stays declared,
+an alias taken before the store and a store of an untracked value change nothing, and a refused
+store, a refused `append` and a `readonly` store add no second diagnostic; two map tests run the
+`set` and index paths. `FunctionTypeInvarianceTests` in `Grob.Integration.Tests` runs the element
+store to E0001 with its line, column and exit code `2`. `FunctionTypeDescriptorIdentityTests` and
+`TypeCheckerFunctionTypeIdentityTests` pin that a cleared shape keeps its identities, at a nested
+return and on a bound; each fails with the identities left out of the copy.
 
 **Spec edits in this commit.** None to a spec document: D-326 states the invariance and D-351 the
 element identity. `grob-open-questions.md`: R-98 closed; R-100, R-101 and R-102 filed; R-57, R-63,
-R-89 and R-96 extended.
+R-89 and R-96 extended. Decision 5 corrects D-461's Decision 2 amendment, which said an array
+element carries no shape, and adds a sentence on the store to R-96.
 
 Cites D-326 (function types and their invariance, read in full before this change), D-351 (array
 element identity), D-461 (the comparison this extends and a lambda's body as a value), D-448
@@ -19885,7 +19916,9 @@ _This document is the authoritative decisions record for Grob._
 _November 2026 — D-463 added, with a source change. **A struct in a function type's position is compared by its_
 _declared name, and an array or a map there, the element of an array of functions and the value of a map of functions_
 _by their element and value types**: `fn(int[]): int` is refused for `fn(float[]): int`, `fn(A): int` for `fn(B): int` and_
-_`(fn(int): int)[]` for `(fn(float): float)[]`, and `fs[0]` carries its element's function type. R-98 closed;_
+_`(fn(int): int)[]` for `(fn(float): float)[]`, and `fs[0]` carries its element's function type. A store into an_
+_element or a map value ends an inferred return as an assignment does (Decision 5), and D-461's amendment is_
+_corrected on the array element. R-98 closed;_
 _R-100, R-101 and R-102 filed; R-57, R-63, R-89 and R-96 extended. Count unchanged at 122._
 _Previous: November 2026 — D-462 added, with a source change. **A `finally`'s `throw` that replaces a fault nothing_
 _catches is what the run reports**: E5904 naming the replacement, at the fault's line and column, as a replaced_
