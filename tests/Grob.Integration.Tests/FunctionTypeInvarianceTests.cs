@@ -35,7 +35,8 @@ public sealed class FunctionTypeInvarianceTests {
         Assert.Equal(string.Empty, stdout);
         Assert.Equal(ExitCodes.CompileError, exitCode);
         Assert.StartsWith($"error[{code}]", FirstLine(stderr), StringComparison.Ordinal);
-        Assert.Contains($":{line}:{column}", stderr, StringComparison.Ordinal);
+        // No digit may follow the column, so ':2:6' does not accept ':2:60'.
+        Assert.Matches($":{line}:{column}(?!\\d)", stderr);
         Assert.DoesNotContain("E9001", stderr, StringComparison.Ordinal);
     }
 

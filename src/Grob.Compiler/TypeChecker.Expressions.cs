@@ -3213,16 +3213,11 @@ public sealed partial class TypeChecker {
             if (!haveFirst) {
                 elementKind = elemType;
                 elementNamedTypeName = StructIdentityOf(elemType, element);
+                contents = CombineElementContents(contents, elemType, element);
                 haveFirst = true;
             } else {
-                elementKind = UnifyArrayElementType(elementKind, elemType, element.Range);
-                // Once the flat unify has failed, no element's identity is compared again.
-                if (elementKind == GrobType.Error) continue;
-                // A matching flat kind is not sufficient identity for structs: [A{}, B{}]
-                // shares the flat kind Struct yet differs nominally (D-351).
-                CheckArrayElementIdentity(elementKind, elementNamedTypeName, element);
+                (elementKind, contents) = FoldArrayElement((elementKind, elementNamedTypeName, contents), elemType, element);
             }
-            contents = CombineElementContents(contents, elemType, element);
         }
 
         // An element of an array of functions carries a shape only when its kind is a
@@ -3241,6 +3236,30 @@ public sealed partial class TypeChecker {
             constraintKind, elementNamedTypeName, contents.Constraint?.ElementArrayDescriptor,
             contents.Constraint?.ElementFunctionDescriptor);
         return GrobType.Array;
+    }
+
+    /// <summary>
+    /// Folds one array-literal element beyond the first into the running element kind and
+    /// contents. The kinds unify (<see cref="UnifyArrayElementType"/>); a matching flat kind
+    /// is not sufficient identity for structs, as <c>[A{}, B{}]</c> shares the flat kind
+    /// Struct yet differs nominally (D-351), so a struct's name must agree
+    /// (<see cref="CheckArrayElementIdentity"/>); and a function's shape or an array's
+    /// contents combine (<see cref="CombineElementContents"/>). Any disagreement is one
+    /// E0001 and makes the kind <see cref="GrobType.Error"/>, which the flat unify passes
+    /// quietly for every later element, so none is compared again, and which an assignment
+    /// of the literal does not compare, so the literal reports its first conflict once
+    /// (D-464).
+    /// </summary>
+    private (GrobType Kind, (ArrayTypeDescriptor? Published, ArrayTypeDescriptor? Constraint, bool Conflicted) Contents) FoldArrayElement(
+            (GrobType Kind, string? NamedTypeName, (ArrayTypeDescriptor? Published, ArrayTypeDescriptor? Constraint, bool Conflicted) Contents) running,
+            GrobType elemType, Expression element) {
+        GrobType kind = UnifyArrayElementType(running.Kind, elemType, element.Range);
+        if (kind == GrobType.Error || !CheckArrayElementIdentity(kind, running.NamedTypeName, element)) {
+            return (GrobType.Error, running.Contents);
+        }
+        (ArrayTypeDescriptor? Published, ArrayTypeDescriptor? Constraint, bool Conflicted) contents =
+            CombineElementContents(running.Contents, elemType, element);
+        return (contents.Conflicted ? GrobType.Error : kind, contents);
     }
 
     /// <summary>
@@ -3272,14 +3291,15 @@ public sealed partial class TypeChecker {
     /// literal combine by the same <see cref="TryCombineConstraints"/> and
     /// <see cref="CombinePublished"/>. An element of another kind contributes nothing here,
     /// its kind and struct identity being checked by <see cref="UnifyArrayElementType"/> and
-    /// <see cref="CheckArrayElementIdentity"/>. A conflict is E0001 at the element and both
-    /// running descriptors stand; it is reported once for the literal, as a flat kind
-    /// mismatch is, so no later element is compared.
+    /// <see cref="CheckArrayElementIdentity"/>. A conflict is E0001 at the element, both
+    /// running descriptors stand and <c>Conflicted</c> is set, for which
+    /// <see cref="FoldArrayElement"/> makes the literal's element kind
+    /// <see cref="GrobType.Error"/>; it is reported once for the literal, as a flat kind
+    /// mismatch is, so no later element is compared (D-464).
     /// </summary>
     private (ArrayTypeDescriptor? Published, ArrayTypeDescriptor? Constraint, bool Conflicted) CombineElementContents(
             (ArrayTypeDescriptor? Published, ArrayTypeDescriptor? Constraint, bool Conflicted) running,
             GrobType elemType, Expression element) {
-        if (running.Conflicted) return running;
         if (elemType == GrobType.Unknown) return (UnknownContents, running.Constraint, false);
         bool isFunction = elemType is GrobType.Function or GrobType.NullableFunction;
         if (!isFunction && elemType is not (GrobType.Array or GrobType.NullableArray)) return running;
@@ -3409,18 +3429,20 @@ public sealed partial class TypeChecker {
     /// <summary>
     /// Enforces that a struct array-literal element beyond the first shares not just the
     /// running flat element kind (already unified by <see cref="UnifyArrayElementType"/>) but
-    /// the running named struct. Emits E0001 on a mismatch. A function or nested array
-    /// element's identity is combined by <see cref="CombineElementContents"/>. Split out to keep
-    /// <see cref="VisitArrayLiteral"/> under the analyser's cognitive-complexity bar.
+    /// the running named struct. Emits E0001 on a mismatch and returns
+    /// <see langword="false"/> for it, so <see cref="FoldArrayElement"/> makes the literal's
+    /// element kind <see cref="GrobType.Error"/> and nothing that takes the literal reports
+    /// the cause again (D-464). A function or nested array element's identity is combined by
+    /// <see cref="CombineElementContents"/>.
     /// </summary>
-    private void CheckArrayElementIdentity(GrobType elementKind, string? runningNamedTypeName, Expression element) {
-        if (elementKind is not (GrobType.Struct or GrobType.NullableStruct) || runningNamedTypeName is null) return;
+    private bool CheckArrayElementIdentity(GrobType elementKind, string? runningNamedTypeName, Expression element) {
+        if (elementKind is not (GrobType.Struct or GrobType.NullableStruct) || runningNamedTypeName is null) return true;
         string? elementName = GetStructTypeName(element);
-        if (elementName is not null && !string.Equals(elementName, runningNamedTypeName, StringComparison.Ordinal)) {
-            EmitError(ErrorCatalog.E0001,
-                $"Array literal elements must share a type; found '{runningNamedTypeName}' and '{elementName}'.",
-                element.Range);
-        }
+        if (elementName is null || string.Equals(elementName, runningNamedTypeName, StringComparison.Ordinal)) return true;
+        EmitError(ErrorCatalog.E0001,
+            $"Array literal elements must share a type; found '{runningNamedTypeName}' and '{elementName}'.",
+            element.Range);
+        return false;
     }
 
     /// <summary>

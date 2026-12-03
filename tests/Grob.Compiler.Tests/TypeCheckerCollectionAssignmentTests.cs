@@ -131,6 +131,28 @@ public sealed class TypeCheckerCollectionAssignmentTests {
     }
 
     [Fact]
+    public void ArrayBinding_LiteralOfMixedStructs_ReportsOnlyTheLiteral() =>
+        // The second element is the cause: the literal's elements name two structs. The
+        // assignment is not reported again against A[] (D-464).
+        AssertSingleError(Structs + """
+            xs: A[] := [A { x: 0 }]
+            xs = [B { y: 1 }, A { x: 2 }]
+            """, "E0001", 4, 19);
+
+    [Fact]
+    public void ArrayBinding_AnnotatedInitialiserOfMixedStructs_ReportsOnlyTheLiteral() =>
+        AssertSingleError(Structs + """
+            xs: A[] := [B { y: 1 }, A { x: 2 }]
+            """, "E0001", 3, 25);
+
+    [Fact]
+    public void ArrayBinding_LiteralOfMixedNestedArrays_ReportsOnlyTheLiteral() =>
+        AssertSingleError("""
+            xs: int[][] := [[1]]
+            xs = [[1], ["a"]]
+            """, "E0001", 2, 12);
+
+    [Fact]
     public void ArrayBinding_ErrorInAnnotatedInitialiser_ReportsOnlyTheLiteral() {
         (_, DiagnosticBag bag) = TypeCheckSource("""xs: int[] := [1, "a"]""");
         Diagnostic d = Assert.Single(bag.Errors);
@@ -376,6 +398,34 @@ public sealed class TypeCheckerCollectionAssignmentTests {
             }
             n: int? := make()["k"]
             """, "E0001", 4, 12);
+
+    [Fact]
+    public void GlobalFromACall_FunctionDeclaredAboveReturnsItAsAnotherMap_IsE0005() =>
+        // Phase 1.5 gives `g` the value type its call's declared return carries, so a function
+        // declared above it is checked against its own return type, not accepted for want of
+        // a descriptor, and the call's result is not trusted for a map the function does not
+        // return (CodeRabbit, D-464).
+        AssertSingleError("""
+            fn strings(): map<string, string> {
+                return map<string, string>{ "k": "a" }
+            }
+            fn wrong(): map<string, int> {
+                return g
+            }
+            g := strings()
+            """, "E0005", 5, 12);
+
+    [Fact]
+    public void GlobalFromACall_FunctionDeclaredAboveReturnsItAsTheSameMap_IsAccepted() =>
+        AssertNoErrors("""
+            fn strings(): map<string, string> {
+                return map<string, string>{ "k": "a" }
+            }
+            fn same(): map<string, string> {
+                return g
+            }
+            g := strings()
+            """);
 
     // -----------------------------------------------------------------------
     // What still passes

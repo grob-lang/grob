@@ -207,9 +207,14 @@ public sealed partial class TypeChecker {
         // D-404 bonus fix: the NilCoalesce/ternary/switch arms MapDescriptorOf's pass-2
         // counterpart already carries (TypeChecker.cs) — first-non-null in source order.
         // Phase 1.5 runs before pass 2, so this recurses on syntax alone, same as every
-        // other arm here; no dependency on pass-2 state either. IdentifierExpr/CallExpr are
-        // deliberately NOT added — out of scope, see MapDescriptorOf for the tiers this
-        // phase-1.5 counterpart does not mirror.
+        // other arm here; no dependency on pass-2 state either. IdentifierExpr is deliberately
+        // NOT added — out of scope, see MapDescriptorOf for the tier this phase-1.5
+        // counterpart does not mirror.
+        // D-464: a call to a declared function carries the value type of its declared map
+        // return, so a function declared above `g := strings()` that returns `g` is checked
+        // against its own return type, as a call's result is trusted to carry it.
+        CallExpr { Callee: IdentifierExpr callee } =>
+            LookupSymbol(callee.Name)?.DeclarationNode is FnDecl fn ? ResolveMapValueDescriptor(fn.ReturnType) : null,
         BinaryExpr { Operator: BinaryOperator.NilCoalesce } binary =>
             SilentMapDescriptorOf(binary.Left) ?? SilentMapDescriptorOf(binary.Right),
         TernaryExpr t => SilentMapDescriptorOf(t.Then) ?? SilentMapDescriptorOf(t.Else),

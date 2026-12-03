@@ -488,27 +488,15 @@ public sealed class TypeCheckerFunctionTypeIdentityTests {
 
     /// <summary>
     /// The measured program: the conflict is reported at the inner array that brings it, and
-    /// the annotation is refused for the shape the elements before it combined to, as an
-    /// annotated array of functions with conflicting elements already is.
+    /// only there. The conflict leaves the literal's element kind an error, so the annotation
+    /// adds no second report of the same cause (D-464).
     /// </summary>
     [Fact]
-    public void NestedArrayOfFunctions_AnnotatedLiteralWithAConflict_IsRefusedAtTheInnerArray() {
-        (_, DiagnosticBag bag) = TypeCheckSource(IntAndFloatFunctions + """
+    public void NestedArrayOfFunctions_AnnotatedLiteralWithAConflict_IsRefusedAtTheInnerArray() =>
+        AssertSingleError(IntAndFloatFunctions + """
             fss: (fn(float): float)[][] := [[(n) => n], [g], [h]]
             print(fss[1][0](2.5))
-            """);
-        Assert.Collection(bag.Errors,
-            d => {
-                Assert.Equal("E0001", d.Code);
-                Assert.Equal(3, d.Range.Start.Line);
-                Assert.Equal(50, d.Range.Start.Column);
-            },
-            d => {
-                Assert.Equal("E0001", d.Code);
-                Assert.Equal(3, d.Range.Start.Line);
-                Assert.Equal(32, d.Range.Start.Column);
-            });
-    }
+            """, "E0001", 3, 50);
 
     /// <summary>
     /// An element whose shape is not tracked was never checked against a typed element's
