@@ -287,7 +287,8 @@ public sealed partial class TypeChecker {
     /// by <see cref="FunctionTypeDescriptor.AfterAssigning"/>. <paramref name="collection"/> is
     /// the array or map the value goes into. The descriptor is replaced, never edited, and only
     /// on the binding the store goes through, so an alias taken before it keeps what it read
-    /// (R-96). Callers make no call for a refused store; a <c>readonly</c> root, whose store
+    /// (R-96). Callers make no call for a store refused for its value, its <c>insert</c>
+    /// index or its <c>set</c> key; a <c>readonly</c> root, whose store
     /// E0204 refuses, a collection reached other than by index from a binding, a collection
     /// with no tracked function shape and a value with no tracked shape change nothing.
     /// </summary>

@@ -680,6 +680,38 @@ public sealed class TypeCheckerFunctionTypeInvarianceTests {
             h: fn(): float := fs[0]
             """, "E0004", 3, 11);
 
+    // A store refused for its index, not its value, is refused all the same: the array
+    // keeps what it held, so the later read adds no dependent error.
+    [Fact]
+    public void ArrayElement_InsertRefusedForItsIndex_KeepsInferredReturnAndAddsNoSecondError() =>
+        AssertSingleError("""
+            fn id(f: fn(): int): fn(): int { return f }
+            fs := [() => 1]
+            fs.insert("bad", id(() => 2))
+            h: fn(): float := fs[0]
+            """, "E0004", 3, 11);
+
+    // The index is refused, but the value is checked all the same: one error for each.
+    [Fact]
+    public void ArrayElement_InsertRefusedForItsIndexAndItsValue_ReportsBoth() {
+        (_, DiagnosticBag bag) = TypeCheckSource("""
+            fn id(f: fn(): string): fn(): string { return f }
+            fs := [() => 1]
+            fs.insert("bad", id(() => "s"))
+            """);
+        Assert.Collection(bag.Errors,
+            d => {
+                Assert.Equal("E0004", d.Code);
+                Assert.Equal(3, d.Range.Start.Line);
+                Assert.Equal(11, d.Range.Start.Column);
+            },
+            d => {
+                Assert.Equal("E0004", d.Code);
+                Assert.Equal(3, d.Range.Start.Line);
+                Assert.Equal(18, d.Range.Start.Column);
+            });
+    }
+
     [Fact]
     public void ReadonlyArrayElement_RefusedStore_KeepsInferredReturnAndAddsNoSecondError() =>
         AssertSingleError("""
@@ -730,6 +762,39 @@ public sealed class TypeCheckerFunctionTypeInvarianceTests {
                 h: fn(): float := m.values[0]
             }
             """, "E0001", 6, 23);
+
+    // A set refused for its key records nothing, as an insert refused for its index does;
+    // until R-100 the value shape is declared, so this pins the one error and the value check.
+    [Fact]
+    public void MapValue_SetRefusedForItsKey_ReportsTheKeyOnly() =>
+        AssertSingleError("""
+            fn id(f: fn(): int): fn(): int { return f }
+            fn use(m: map<string, fn(): int>): void {
+                m.set(1, id(() => 2))
+                h: fn(): int := m.values[0]
+            }
+            """, "E0004", 3, 11);
+
+    [Fact]
+    public void MapValue_SetRefusedForItsKeyAndItsValue_ReportsBoth() {
+        (_, DiagnosticBag bag) = TypeCheckSource("""
+            fn id(f: fn(): string): fn(): string { return f }
+            fn use(m: map<string, fn(): int>): void {
+                m.set(1, id(() => "s"))
+            }
+            """);
+        Assert.Collection(bag.Errors,
+            d => {
+                Assert.Equal("E0004", d.Code);
+                Assert.Equal(3, d.Range.Start.Line);
+                Assert.Equal(11, d.Range.Start.Column);
+            },
+            d => {
+                Assert.Equal("E0004", d.Code);
+                Assert.Equal(3, d.Range.Start.Line);
+                Assert.Equal(14, d.Range.Start.Column);
+            });
+    }
 
     [Fact]
     public void MapValueArray_StoredADeclaredReturnFunction_KeepsAMatchingReadAccepted() =>

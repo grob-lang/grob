@@ -1294,11 +1294,15 @@ public sealed partial class TypeChecker {
     /// <summary>
     /// Checks the value <c>append</c> or <c>insert</c> stores, as
     /// <see cref="CheckArrayElementArgument"/> does, and records an accepted store's effect
-    /// on the array's function shape (D-463).
+    /// on the array's function shape (D-463). <paramref name="indexAccepted"/> is whether
+    /// <c>insert</c>'s index was accepted: a store refused for its index is refused all the
+    /// same and records nothing, though its value is still checked.
     /// </summary>
     private void StoreArrayElementArgument(
-            MemberAccessExpr memberAccess, GrobType argType, Expression argExpr, ArrayTypeDescriptor? descriptor) {
-        if (CheckArrayElementArgument(memberAccess, argType, argExpr, descriptor)) {
+            MemberAccessExpr memberAccess, GrobType argType, Expression argExpr, ArrayTypeDescriptor? descriptor,
+            bool indexAccepted = true) {
+        // The value is checked first, so a refused index does not skip its diagnostic.
+        if (CheckArrayElementArgument(memberAccess, argType, argExpr, descriptor) && indexAccepted) {
             RecordStoredFunctionProvenance(memberAccess.Target, argExpr);
         }
     }
@@ -1308,15 +1312,17 @@ public sealed partial class TypeChecker {
     /// parameter, Sprint 9 Increment C0a-2, D-373) is <c>int</c> — E0004 if not. Unlike
     /// <see cref="CheckArrayElementArgument"/>, this is never descriptor-dependent: an
     /// <c>index: int</c> parameter's type is always statically known regardless of the
-    /// receiver's element type.
+    /// receiver's element type. Returns whether the argument is accepted, so <c>insert</c>
+    /// records only an accepted store (D-463).
     /// </summary>
-    private void CheckArrayIntArgument(MemberAccessExpr memberAccess, GrobType argType, Expression argExpr, string parameterLabel) {
+    private bool CheckArrayIntArgument(MemberAccessExpr memberAccess, GrobType argType, Expression argExpr, string parameterLabel) {
         if (argType == GrobType.Error || argType == GrobType.Unknown || argType == GrobType.Int) {
-            return;
+            return true;
         }
         EmitError(ErrorCatalog.E0004,
             $"Argument '{parameterLabel}' to '{memberAccess.Member}' has type '{TypeName(argType)}', which is not assignable to parameter of type 'int'.",
             argExpr.Range);
+        return false;
     }
 
     /// <summary>
@@ -1354,8 +1360,8 @@ public sealed partial class TypeChecker {
                 break;
             case "insert":
                 if (MemberArgCountMatches(node, memberAccess, argTypes.Length, 2)) {
-                    CheckArrayIntArgument(memberAccess, argTypes[0], node.Arguments[0].Value, "index");
-                    StoreArrayElementArgument(memberAccess, argTypes[1], node.Arguments[1].Value, descriptor);
+                    bool indexAccepted = CheckArrayIntArgument(memberAccess, argTypes[0], node.Arguments[0].Value, "index");
+                    StoreArrayElementArgument(memberAccess, argTypes[1], node.Arguments[1].Value, descriptor, indexAccepted);
                     RecordWideningAt(node, 1, argTypes[1], descriptor?.ElementKind);
                 }
                 break;
@@ -1450,8 +1456,9 @@ public sealed partial class TypeChecker {
         switch (memberAccess.Member) {
             case "set":
                 if (MemberArgCountMatches(node, memberAccess, argTypes.Length, 2)) {
-                    CheckMapKeyArgument(memberAccess, argTypes[0], node.Arguments[0].Value);
-                    if (CheckMapValueArgument(memberAccess, argTypes[1], node.Arguments[1].Value, descriptor)) {
+                    bool keyAccepted = CheckMapKeyArgument(memberAccess, argTypes[0], node.Arguments[0].Value);
+                    // A store refused for its key records nothing, but its value is still checked.
+                    if (CheckMapValueArgument(memberAccess, argTypes[1], node.Arguments[1].Value, descriptor) && keyAccepted) {
                         RecordStoredFunctionProvenance(memberAccess.Target, node.Arguments[1].Value);
                     }
                     RecordWideningAt(node, 1, argTypes[1], descriptor?.ValueKind);
@@ -1476,15 +1483,17 @@ public sealed partial class TypeChecker {
     /// never a new code; permissive on <see cref="GrobType.Unknown"/>/<see cref="GrobType.Error"/>,
     /// mirroring <see cref="CheckArrayElementArgument"/>'s identical latitude. This is a
     /// call-site argument check, unrelated to <see cref="ResolveMapValueDescriptor"/>'s
-    /// separate, deliberate non-validation of a type annotation's <c>K</c> argument.
+    /// separate, deliberate non-validation of a type annotation's <c>K</c> argument. Returns
+    /// whether the key is accepted, so <c>set</c> records only an accepted store (D-463).
     /// </summary>
-    private void CheckMapKeyArgument(MemberAccessExpr memberAccess, GrobType argType, Expression argExpr) {
+    private bool CheckMapKeyArgument(MemberAccessExpr memberAccess, GrobType argType, Expression argExpr) {
         if (argType is GrobType.Error or GrobType.Unknown or GrobType.String) {
-            return;
+            return true;
         }
         EmitError(ErrorCatalog.E0004,
             $"Argument to '{memberAccess.Member}' has type '{TypeName(argType)}', which is not assignable to key type 'string'.",
             argExpr.Range);
+        return false;
     }
 
     /// <summary>
