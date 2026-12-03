@@ -273,6 +273,57 @@ public sealed class ArrayElementTypeCheckerTests {
     }
 
     // ------------------------------------------------------------------
+    // The inner arrays of a nested literal combine in any order (D-463): an
+    // empty inner array first takes a later one's element type, as one last
+    // already left it.
+    // ------------------------------------------------------------------
+
+    [Theory]
+    [InlineData("[[], [1]]")]
+    [InlineData("[[1], []]")]
+    public void NestedArrayLiteral_EmptyInnerArrayBesideAnIntOne_IsRefusedForStringArrays(string literal) {
+        DiagnosticBag bag = Check($"items: string[][] := {literal}\n");
+        AssertSingleError(bag, "E0001", 1, 22);
+    }
+
+    [Fact]
+    public void NestedArrayLiteral_EmptyInnerArrayFirst_StillChecksTheInnerArraysAfterIt() {
+        DiagnosticBag bag = Check("items := [[], [1], [\"a\"]]\n");
+        AssertSingleError(bag, "E0001", 1, 20);
+    }
+
+    [Fact]
+    public void NestedArrayLiteral_DifferentNamedStructInnerArrays_ReportsE0001() {
+        DiagnosticBag bag = Check("""
+            type A { x: int }
+            type B { x: int }
+            items := [[A { x: 1 }], [B { x: 2 }]]
+            """);
+        AssertSingleError(bag, "E0001", 3, 25);
+    }
+
+    [Fact]
+    public void NestedArrayLiteral_ThreeLevelsMismatched_ReportsE0001() {
+        DiagnosticBag bag = Check("items := [[[1]], [[\"a\"]]]\n");
+        AssertSingleError(bag, "E0001", 1, 18);
+    }
+
+    // An inner array already refused for its own elements adds no second error.
+    [Fact]
+    public void NestedArrayLiteral_InnerArrayAlreadyRefused_ReportsItOnce() {
+        DiagnosticBag bag = Check("items := [[1, \"a\"], [1]]\n");
+        AssertSingleError(bag, "E0001", 1, 15);
+    }
+
+    [Theory]
+    [InlineData("[[x], [1]]")]
+    [InlineData("[[1], [x]]")]
+    public void NestedArrayLiteral_InnerArrayOfUnknownElements_IsPermissive(string literal) {
+        DiagnosticBag bag = Check($"k := (x) => {literal}\n");
+        Assert.False(bag.HasErrors, FormatDiagnostics(bag));
+    }
+
+    // ------------------------------------------------------------------
     // Parameter defaults (CodeRabbit, PR #140): CheckParameterDefaults must
     // enforce array-element compatibility and struct nominal identity, not
     // only the flat Array/Struct tag — mirroring the argument path and the

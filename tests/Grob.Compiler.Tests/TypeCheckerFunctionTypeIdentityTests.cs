@@ -314,6 +314,78 @@ public sealed class TypeCheckerFunctionTypeIdentityTests {
             h: fn(float): float := fs[1]
             """, "E0001", 3, 24);
 
+    // -----------------------------------------------------------------------
+    // An array of arrays of functions: the inner arrays' shapes combine as the
+    // elements of one array do, in any order
+    // -----------------------------------------------------------------------
+
+    private const string IntAndFloatFunctions = """
+        g: fn(int): int := (n) => n + 1
+        h: fn(float): float := (n) => n * 2.0
+
+        """;
+
+    /// <summary>
+    /// The inner arrays' function shapes combine whatever their order, so an inferred
+    /// lambda's array first, or an empty one, no longer lets a later inner array through
+    /// unchecked; the conflict is reported once, at the inner array that brings it.
+    /// </summary>
+    [Theory]
+    [InlineData("[[g], [h]]", 14)]
+    [InlineData("[[h], [g]]", 14)]
+    [InlineData("[[(n) => n], [g], [h]]", 26)]
+    [InlineData("[[(n) => n], [h], [g]]", 26)]
+    [InlineData("[[h], [(n) => n], [g]]", 26)]
+    [InlineData("[[], [g], [h]]", 18)]
+    [InlineData("[[[(n) => n]], [[g]], [[h]]]", 30)]
+    public void NestedArrayOfFunctions_ConflictingInnerShapes_IsOneE0001InAnyOrder(string literal, int column) =>
+        AssertSingleError(IntAndFloatFunctions + $"fss := {literal}\n", "E0001", 3, column);
+
+    [Theory]
+    [InlineData("[[g], [g]]")]
+    [InlineData("[[(n) => n], [g]]")]
+    [InlineData("[[g], [(n) => n]]")]
+    [InlineData("[[], [g]]")]
+    public void NestedArrayOfFunctions_AgreeingInnerShapes_BindsToTheirFunctionType(string literal) =>
+        AssertNoErrors(IntAndFloatFunctions + $"""
+            fss := {literal}
+            k: (fn(int): int)[][] := fss
+            print(k[0][0](3))
+            """);
+
+    [Theory]
+    [InlineData("[[(n) => n], [g]]")]
+    [InlineData("[[], [g]]")]
+    public void NestedArrayOfFunctions_CombinedShape_IsRefusedForAnotherFunctionType(string literal) =>
+        AssertSingleError(IntAndFloatFunctions + $"""
+            fss := {literal}
+            k: (fn(float): float)[][] := fss
+            """, "E0001", 4, 30);
+
+    /// <summary>
+    /// The measured program: the conflict is reported at the inner array that brings it, and
+    /// the annotation is refused for the shape the elements before it combined to, as an
+    /// annotated array of functions with conflicting elements already is.
+    /// </summary>
+    [Fact]
+    public void NestedArrayOfFunctions_AnnotatedLiteralWithAConflict_IsRefusedAtTheInnerArray() {
+        (_, DiagnosticBag bag) = TypeCheckSource(IntAndFloatFunctions + """
+            fss: (fn(float): float)[][] := [[(n) => n], [g], [h]]
+            print(fss[1][0](2.5))
+            """);
+        Assert.Collection(bag.Errors,
+            d => {
+                Assert.Equal("E0001", d.Code);
+                Assert.Equal(3, d.Range.Start.Line);
+                Assert.Equal(50, d.Range.Start.Column);
+            },
+            d => {
+                Assert.Equal("E0001", d.Code);
+                Assert.Equal(3, d.Range.Start.Line);
+                Assert.Equal(32, d.Range.Start.Column);
+            });
+    }
+
     /// <summary>
     /// An element whose shape is not tracked was never checked against a typed element's
     /// shape, so the array claims none: a call through any element is unchecked, as it is

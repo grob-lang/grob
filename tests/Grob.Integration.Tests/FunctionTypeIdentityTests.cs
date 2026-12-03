@@ -91,6 +91,22 @@ public sealed class FunctionTypeIdentityTests {
             print(hs[0](2.5))
             """, "E0001", 2, 29);
 
+    /// <summary>
+    /// The inner arrays of a nested literal combine in any order: an inferred lambda's array
+    /// first, or an empty one, once let a later inner array through unchecked, and the call
+    /// stopped with 'expected Int, actual Float'.
+    /// </summary>
+    [Theory]
+    [InlineData("[[(n) => n], [g], [h]]", 50)]
+    [InlineData("[[], [g]]", 32)]
+    public void NestedArrayLiteralOfMismatchedFunctions_IsRefusedAtCompileTime(string literal, int column) =>
+        AssertRefused($$"""
+            g: fn(int): int := (n) => n + 1
+            h: fn(float): float := (n) => n * 2.0
+            fss: (fn(float): float)[][] := {{literal}}
+            print(fss[1][0](2.5))
+            """, "E0001", 3, column);
+
     [Fact]
     public void MapOfIntFunctionsForFloatFunctions_ByAnnotation_IsRefusedAtCompileTime() =>
         AssertRefused("""
@@ -162,6 +178,15 @@ public sealed class FunctionTypeIdentityTests {
                 print(h(1.25))
             }
             """, "2.5");
+
+    [Fact]
+    public void NestedArrayLiteralOfAgreeingFunctions_ElementsCalled_Run() =>
+        AssertRuns("""
+            g: fn(int): int := (n) => n + 1
+            fss: (fn(int): int)[][] := [[(n) => n * 10], [g], []]
+            print(fss[0][0](3))
+            print(fss[1][0](3))
+            """, "30\n4");
 
     [Fact]
     public void FunctionReturningAnArrayOfFunctions_ElementCalled_Runs() =>
