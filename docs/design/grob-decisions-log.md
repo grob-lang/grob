@@ -459,7 +459,7 @@ ubiquity not quality. Python owns education but is dynamically typed. Grob targe
 | D-460 | November 2026 | Compiler — type checker, bytecode emission; Deferred Work Register | **An `int` the checker accepts for a `float` is widened with `IntToFloat` wherever the compiler can see the target type, not only in operands, ternary and switch arms and arguments.** A binding, a `readonly`, a return, a struct field and its default, a parameter default, an assignment to an identifier, a struct field or an array element, a map literal's value, a switch's value pattern and an array literal's elements beside a `float` emit it through one helper, `VisitWidened`, which asks `GetExprType` for the value as a ternary arm does; a `const` folds the value instead, since it emits no code. The target is the declaration's own annotation or the type the checker already put on the assignment target, so the compiler copies no rule. A call through a function value and a call to an array or map method take their widening from the checker on `CallExpr.ResolvedBinding`. Found beyond R-58's list: the array and map literals, the two collections' methods and the switch pattern, where `2.0 switch { 2 => … }` matched nothing. Not done: a lambda's result (R-96), function types compared with `int` assignable to `float`, against D-326's invariance (R-97), a named function held in a binding (R-82), a `param`'s default (R-15). Rejected: a check at run time. R-58 closed. Count unchanged at 122. |
 | D-461 | November 2026 | Compiler — type checker; Deferred Work Register | **Two function types are compared invariantly at every parameter and return position that holds a scalar or a function type, as D-326 says.** `PositionAssignable` required only that each position be assignable as a value is, so `fn(int): int` was accepted for `fn(float): float` and the call through it stopped with an internal error; it now requires the same type, `int` for `float`, `T` for `T?` and `nil` for `T?` included, and compares a function-typed position through its nested shape, so `fn(fn(int): int): void` is refused for `fn(fn(float): float): void` at any depth. E0001, E0004 or E0005 as the position gives, no new code. `Unknown` stays permissive and a lambda's body stays a value: `FunctionTypeDescriptor.ReturnIsInferred` marks a return read from a lambda body, which keeps the value rules, so `() => nil` is still a `fn(): int?`; R-96's widening is unchanged. One program in 12,021 changed verdict, the reproducer, and none tracked in the repository. Compared by flat kind only, with no element, field or value types: an array, struct or map in a function type's position, and a function held in an array or map, which carries no shape; filed as R-98. Rejected: invariance for a lambda's body, which refuses `() => nil` for `fn(): int?`. R-97 closed. Count unchanged at 122. _(the flat-kind comparison and the shapeless array element and map value superseded by D-463, which compares them and carries the shape; a map literal still takes no function type, R-100)_ |
 | D-462 | November 2026 | VM — exception unwinding; Deferred Work Register | **A `finally`'s `throw` that replaces a fault nothing catches is what the run reports, as E5904 naming the replacement at the fault's line and column.** D-275 makes a `throw` from a `finally` replace the error in flight. A fault the VM or a native raised went through the handler walk with only a yes or no back, so when a `finally` replaced it and nothing caught the replacement, the fault site raised its own diagnostic and the replacement was lost; an outer `catch` already received it. `TryRaiseRuntimeGrobError` now raises E5904 itself when the walk ends with another error, and the `Call` arm does the same for a callback's error it routes on (D-458). The position is the fault's, as a replaced `throw` is reported at the first `throw` (D-458 Decision 2). A `finally` that does not throw leaves the fault its own code, and an internal error still skips every `finally` (D-459 Decision 6). No new opcode or code. Rejected: the replacement's own `throw` line, which would move a replaced `throw` too. R-99 filed and closed. Count unchanged at 122. |
-| D-463 | November 2026 | Compiler — type checker; Deferred Work Register | **A struct in a function type's parameter or return is compared by its declared name, and an array or a map there, the element of an array of functions and the value of a map of functions by their element and value types.** `FunctionTypeDescriptor` carries a `PositionIdentity` for each position, a struct's declared name, an array's element descriptor or a map's value descriptor, compared invariantly beside the kinds D-461 compares, and `ArrayTypeDescriptor` and `MapTypeDescriptor` carry a function element's or value's shape. A function type's positions resolve as a signature's do, so a struct position is a struct, not `unknown`. The shape follows an element out of the array or map through `fs[0]`, `m[k]`, `for…in`, `first`, `last`, `get`, `values` and a call's result; an array literal combines its elements' shapes, and a nested one its inner arrays' in any order, and `append`, `insert`, `set` and an index assignment compare the shape. A call through a function value compares an array argument's element type and a struct argument's name, as a direct call does (R-57 in part). A lambda's result keeps the value rules, its struct, array or map identity included. A store into an element or a map value ends an inferred return as an assignment does, by D-461's rule (Decision 5); a store refused for its value, its `insert` index or its `set` key changes nothing. E0001, E0004 or E0005 as the position gives, no new code. Not done, and filed or extended: a map literal's type arguments, R-100; assignment and a map argument, R-101; a block lambda's earlier returns, R-102; a struct field's array, R-89; an aliased array of inferred lambdas, R-96; a lambda element given a widened argument, R-63. Supersedes D-461 in part. R-98 closed; R-86 narrowed, its nested literal now type-checking. Count unchanged at 122. |
+| D-463 | November 2026 | Compiler — type checker; Deferred Work Register | **A struct in a function type's parameter or return is compared by its declared name, and an array or a map there, the element of an array of functions and the value of a map of functions by their element and value types.** `FunctionTypeDescriptor` carries a `PositionIdentity` for each position, a struct's declared name, an array's element descriptor or a map's value descriptor, compared invariantly beside the kinds D-461 compares, and `ArrayTypeDescriptor` and `MapTypeDescriptor` carry a function element's or value's shape. A function type's positions resolve as a signature's do, so a struct position is a struct, not `unknown`. The shape follows an element out of the array or map through `fs[0]`, `m[k]`, `for…in`, `first`, `last`, `get`, `values` and a call's result; an array literal combines its elements' shapes, and a nested one its inner arrays', by one rule at every depth and in any order: an element of unknown type, an untracked function and an array of unknown contents give no constraint and leave no shape published, and only an empty literal takes its siblings'. `append`, `insert`, `set` and an index assignment compare the shape. A call through a function value compares an array argument's element type and a struct argument's name, as a direct call does (R-57 in part). A lambda's result keeps the value rules, its struct, array or map identity included. A store into an element or a map value ends an inferred return as an assignment does, by D-461's rule (Decision 5), where both the stored value's shape and the collection's are tracked; a value with no tracked shape is stored by its flat kind and changes nothing, and so does a store refused for its value, its `insert` index or its `set` key, an undefined one included. E0001, E0004 or E0005 as the position gives, no new code. Not done, and filed or extended: a map literal's type arguments, R-100; assignment and a map argument, R-101; a block lambda's earlier returns, R-102; a struct field's array, R-89; an aliased array of inferred lambdas, R-96; a lambda element given a widened argument, R-63. Supersedes D-461 in part. R-98 closed; R-86 narrowed, its nested literal now type-checking. Count unchanged at 122. |
 
 ---
 
@@ -19576,6 +19576,36 @@ as `fs: (fn(float): float)[] := [g, h]` already is. A function declared with `fn
 `fn g` and `fn h`, still stops at run time for that reason, and `fs: (fn(float): float)[] := [g]`
 with no nesting does the same.
 
+_After the second review of PR #281: one rule for an array literal's elements at every depth._ The
+first round still hung on order in three ways. An inner array of `unknown` elements, `[u]` with
+`u` an untyped lambda parameter, was skipped as permissive, but the descriptor already running was
+kept, so `[[u], [g], [h]]` type-checked while `[[g], [u], [h]]` was refused, and `[g, u, h]`
+compared neither once `u` had made the element kind `unknown`. A literal read only its inner
+arrays' published descriptors, so `[[[g], [box.op]], [[h]]]` was accepted: the untracked field left
+the first inner literal publishing no shape and `g` was never compared with `h`. And an array of
+unknown contents, a `filter` result, was taken for an empty one, so `[[g].filter((f) => true), [h]]`
+with `g: fn(float): float` and `h: fn(int): int` published `h`'s shape for both and
+`fss[0][0](2.5)` was refused, where before the first round it type-checked: a false refusal. Each
+element now gives four things, by the one rule `CombineElementContents` applies to a direct
+element, as a one-element array, and to an inner array alike. Its kind: an element of unknown kind
+gives no constraint and leaves the published element unknown. A checking constraint: the first
+function shape met at each position, combined with each later one by `Merge`; a conflict is one
+E0001 at the element that brings it, the running constraint stands and no later element is compared,
+as after a flat kind mismatch. An untracked function, an array of unknown contents and the empty
+literal give none. A published descriptor, what a read claims: a shape only where every element was
+checked against it, so an untracked function leaves it untracked and an array of unknown contents
+leaves the element unknown. And known emptiness: only the empty literal `[]`, directly or within a
+literal, holds nothing for certain and so takes its siblings' published descriptor; a binding of
+`[[]]` may have been filled since and does not. A literal keeps its constraint beside its published
+descriptor, so the literal holding it compares its siblings with every shape it met, through any
+grouping and at any depth. `CombineElementContents`, `TryCombineConstraints` and `CombinePublished`
+replace `CombineShape`, `CombineInnerArray` and `TryCombineArrayDescriptors`. Two smaller changes
+follow from the rule: an inner array refused for its own elements leaves the published element
+unknown in either order, so `rows: int[][] := [[1, "a"], [2]]` is one E0001 where it was two, and
+after an element of unknown kind, whose flat unify compares no kinds, an array element and a
+function element are not compared either, so `[u, [g], h]` stays accepted. An annotated literal
+with a conflict is still refused at its annotation as well, which PR #283 reports once.
+
 **Decision 4 — a lambda's result keeps the value rules, identity included.** D-461 Decision 2
 compares a lambda's body as a value. A value of a struct, array or map type is checked by its
 identity as well as its kind, so `ReturnIdentity` carries the result's: an expression body's, or
@@ -19601,12 +19631,16 @@ does.** Added after review of the restack of #279 under this branch, by Chris's 
 element's shape carried, the hole D-461's Decision 2 amendment closed for a binding opened through an
 array: `fs := [() => 1]`, then `fs[0] = id(() => 2)` with `id` returning a declared `fn(): int`,
 left the element's shape inferred, so `h: fn(): float := fs[0]` passed and `h() / 2` stopped with
-`expected Float, actual Int`. A store accepted by an index assignment, `append`, `insert` or `set`
+`expected Float, actual Int`. A store accepted by an index assignment, `append`, `insert` or `set`,
+of a value whose shape is tracked into a collection whose shape is tracked,
 now replaces the collection binding's descriptor with one whose element or value shape is
 `FunctionTypeDescriptor.AfterAssigning` of the stored value, the one rule `Merge` applies: inferred
 only while every value stored was, and a declared return clears it for good. The replacement is
 rebuilt outwards through nested index levels and a grouping to the binding, so `fss[0][0] = …`
-clears the inner array's shape. A refused store and a store through a `const` or `readonly` root
+clears the inner array's shape. A value with no tracked shape, a native held as a value or an
+anonymous struct's field, is stored by its flat kind (Decision 3) and leaves the collection's
+descriptor as it was, inferred return included, and so does a store into a collection with no
+tracked shape. A refused store and a store through a `const` or `readonly` root
 change nothing, and only the binding the store goes through is updated: `ys := fs` taken before
 it keeps what it read, which stays on R-96 with the alias it already records. A map's value shape
 is declared until a map literal takes a function type (R-100), so the map path changes nothing a
@@ -19614,9 +19648,14 @@ script can see yet. `fs := [() => 1]` then `h: fn(): float := fs[0]` stays accep
 binding `k := () => 1` is (R-96). `AfterAssigning`'s copy keeps each `PositionIdentity`, at every
 level of the return and on the bound, so a cleared shape is still compared by its identities.
 _After review of PR #281:_ an `insert` refused for its index or a `set` refused for its key, E0004,
-is a refused store too and records nothing, where it had recorded the value and so cleared the
-shape and drew a dependent E0001 at a later read; the value is still checked.
-`CheckArrayIntArgument` and `CheckMapKeyArgument` return whether they accept. An index assignment
+is a refused store too and records nothing, where it had recorded the value and so ended the
+shape's inferred return and drew a dependent E0001 at a later read; the replacement kept each
+identity, so the shape stayed tracked. The value is still checked.
+`CheckArrayIntArgument` and `CheckMapKeyArgument` return whether they accept. _After the second
+review of PR #281:_ an index or key that is itself an error, an undefined name's E1001, counted as
+accepted, so `fs.insert(missing, id(() => 2))` ended the inferred return of `fs := [() => 1]` and
+`h: fn(): float := fs[0]` drew a dependent E0001. Both checks now refuse an `Error` argument
+without a second diagnostic, and the value is still checked. An index assignment
 has no index or key to refuse: the checker does not compare an index's type, `fs["k"] = …` and
 `m[1] = …` type-check for any element type and stop at run time, which is R-93's for an array.
 
@@ -19668,6 +19707,26 @@ entry changes. The 42 programs only the second run holds are this round's probes
 findings, none of this change: five put a function declared with `fn` in an array of functions,
 R-82's, and four index an array with a `string` or a `map<string, int>` with an `int`, R-93's
 for the array; the map's key is not on file.
+
+_After the second review of PR #281:_ the same check at `27d8eb0` and after: 12,786 programs gave
+a verdict both times, the 165 tracked among them, and no tracked program changed. The 83 that did
+are this round's own probes. Four are its reproducers: the review's `[u]` and `box.op` programs,
+accepted before and refused now, and its `filter` program and a `[[g], [u]]` probe, refused before
+and accepted now. The other 79 are 72 array literals of functions, at depth 2 in
+every order of two inner arrays and of five sets of three, each read eight ways, by index,
+`first`, `filter`, `for…in`, a call with a `string` and an annotation among them, and run through
+`grob run` at `main`, `27d8eb0` and after as well. Of the programs `main`, which carried no
+shapes, accepted, this round refuses only `[[u], [g], [h]]` and `[[u], [h], [g]]` in eleven
+readers, the review's `[u]` program, which holds two shapes that conflict; the 86 others it
+accepted and both `27d8eb0` and now refuse are the first round's, `g`'s shape under a `float`
+annotation or two shapes that conflict. Against `27d8eb0`, 16 more are refused, five of them
+programs that stopped with an internal error there; 63 more are accepted. Fourteen of those run
+clean: the `filter` literal under an annotation and `[[g], [u]]` read through its last element or
+under an annotation, which `27d8eb0` refused for a shape it claimed for `u` or the `filter` result. The other 49 stop with the internal error `main` stops with, a
+`float` passed to `g` through an element that now claims no shape: the `filter` result's
+contents are unknown, R-89's, and so are an inner array of `unknown` elements', which
+`27d8eb0` claimed `g`'s shape for only when `[g]` came first. Those are the oracle's 49 new
+findings, all in this round's probes, and they are `main`'s.
 
 **Rejected.** Comparing an identity by the value rules inside a function type, which admits an
 `IoError` position for a `GrobError` one and so a callee handed the root it does not read. Keeping a
@@ -19721,6 +19780,18 @@ elements;
 E0001, that it and a `set` refused for its key still check the value, and that the `set` reports
 its key alone; and `FunctionTypeIdentityTests` in `Grob.Integration.Tests` runs the nested program
 and the empty-first one to E0001 with exit code `2`, and an agreeing nested literal to its result.
+For the second review, `ArrayLiteralFunctionShapePermutationTests` in `Grob.Compiler.Tests` checks
+every order of every set of one to three elements, 263 sets and 1,164 orders: at depth 1 from `g`,
+`g2`, `h`, `u` and `box.op`, at depth 2 from `[]`, `[g]`, `[g2]`, `[h]`, `[u]`, `[box.op]` and a
+`filter` result, and at depth 3 from ten inner arrays, a grouped one and a binding of `[[]]` among
+them. Each order gives the single E0001 with its line and column, or none, and a call through the
+first element with a `float` and with a `string` is accepted or refused as the published shape
+says; 97 sets failed before the fix. `TypeCheckerFunctionTypeIdentityTests` pins the three
+reported programs by name, the `filter` literal through an index, `first`, `filter`, `for…in` and
+an annotation among them, the binding of `[[]]`, an empty array two levels down and an element of
+unknown kind before mixed kinds; `ArrayElementTypeCheckerTests` the refused inner array beside an
+annotation in either order; and `TypeCheckerFunctionTypeInvarianceTests` a `set` at an undefined
+key and an `insert` at an undefined index, alone or with a mismatched value.
 
 **Spec edits in this commit.** None to a spec document: D-326 states the invariance and D-351 the
 element identity. `grob-open-questions.md`: R-98 closed; R-100, R-101 and R-102 filed; R-57, R-63,
@@ -19971,7 +20042,10 @@ _by their element and value types**: `fn(int[]): int` is refused for `fn(float[]
 _`(fn(int): int)[]` for `(fn(float): float)[]`, and `fs[0]` carries its element's function type. A store into an_
 _element or a map value ends an inferred return as an assignment does (Decision 5), and D-461's amendment is_
 _corrected on the array element; D-461 is superseded in part. After review of #281, a nested literal's inner arrays_
-_combine in any order and a store refused for its index or key records nothing. R-98 closed; R-86 narrowed;_
+_combine in any order and a store refused for its index or key records nothing; after its second review, one rule_
+_combines an array literal's elements at every depth, so an element of unknown type, an untracked function and an_
+_array of unknown contents give no constraint and publish no shape, and only an empty literal takes its siblings'; an_
+_undefined index or key refuses the store too. R-98 closed; R-86 narrowed;_
 _R-100, R-101 and R-102 filed; R-57, R-63, R-89 and R-96 extended. Count unchanged at 122._
 _Previous: November 2026 — D-462 added, with a source change. **A `finally`'s `throw` that replaces a fault nothing_
 _catches is what the run reports**: E5904 naming the replacement, at the fault's line and column, as a replaced_
