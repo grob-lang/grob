@@ -702,6 +702,19 @@ public sealed class TypeCheckerFunctionTypeInvarianceTests {
             h: fn(): float := fs[0]
             """, "E1001", 3, 11);
 
+    // An index of unknown type could be an int, so the store is accepted and recorded.
+    [Fact]
+    public void ArrayElement_InsertAtAnUnknownIndex_EndsTheInferredReturn() =>
+        AssertSingleError("""
+            fn id(f: fn(): int): fn(): int { return f }
+            mk := (i) => {
+                fs := [() => 1]
+                fs.insert(i, id(() => 2))
+                h: fn(): float := fs[0]
+                return 1
+            }
+            """, "E0001", 5, 23);
+
     // The erroneous index does not stop the value being checked.
     [Fact]
     public void ArrayElement_InsertAtAnUndefinedIndexOfAMismatchedValue_ReportsBoth() {

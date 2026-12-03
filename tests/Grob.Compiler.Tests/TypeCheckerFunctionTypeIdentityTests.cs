@@ -384,6 +384,107 @@ public sealed class TypeCheckerFunctionTypeIdentityTests {
             k: (fn(float): float)[][] := fss
             """, "E0001", 4, 30);
 
+    // An inner array whose element is of unknown type gives no constraint, so the inner arrays
+    // on either side of it are still compared, whichever comes first (#281 review).
+    [Theory]
+    [InlineData("[[u], [g], [h]]", 23)]
+    [InlineData("[[g], [u], [h]]", 23)]
+    [InlineData("[[g], [h], [u]]", 18)]
+    public void NestedArrayOfFunctions_UnknownInnerArrayBesideConflictingOnes_IsOneE0001InAnyOrder(string literal, int column) =>
+        AssertSingleError(IntAndFloatFunctions + $$"""
+            mk := (u) => {
+                fss := {{literal}}
+                return 1
+            }
+            """, "E0001", 4, column);
+
+    // An inner array of the function a later one conflicts with is compared through any
+    // depth, even where an untracked inner array beside it leaves it publishing no shape.
+    [Theory]
+    [InlineData("[[[g], [box.op]], [[h]]]", 26)]
+    [InlineData("[[[box.op], [g]], [[h]]]", 26)]
+    [InlineData("[([[g], [box.op]]), [[h]]]", 28)]
+    public void NestedArrayOfFunctions_UntrackedSiblingTwoLevelsDown_IsStillE0001(string literal, int column) =>
+        AssertSingleError(IntAndFloatFunctions + $$"""
+            box := #{ op: (s) => s + "!" }
+            fss := {{literal}}
+            """, "E0001", 4, column);
+
+    /// <summary>
+    /// An array of unknown contents, a method's result, is not known to be empty, so it gives
+    /// no constraint and takes no sibling's shape: the literal publishes none, and a call
+    /// through any element, or through any reader of the literal, is unchecked (#281 review).
+    /// </summary>
+    [Theory]
+    [InlineData("print(fss[0][0](2.5))")]
+    [InlineData("print(fss[1][0](2.5))")]
+    [InlineData("print(fss.first()[0](2.5))")]
+    [InlineData("print(fss.filter((r) => true)[0][0](2.5))")]
+    [InlineData("for row in fss { print(row[0](2.5)) }")]
+    [InlineData("k: (fn(float): float)[][] := fss")]
+    public void NestedArrayOfFunctions_InnerArrayOfUnknownContents_PublishesNoShape(string reader) =>
+        AssertNoErrors(IntAndFloatFunctions + $"""
+            fss := [[h].filter((f) => true), [g]]
+            {reader}
+            """);
+
+    // A binding of an array of empty arrays may have been filled since, so it does not take a
+    // sibling's shape as an empty literal does.
+    [Fact]
+    public void NestedArrayOfFunctions_BoundArrayOfEmptyArrays_TakesNoSiblingShape() =>
+        AssertNoErrors(IntAndFloatFunctions + """
+            ee := [[]]
+            fss := [ee, [[g]]]
+            print(fss[0][0][0](2.5))
+            """);
+
+    // A bound inner array of functions gives the shape it was checked for, as a constraint and
+    // as the published shape.
+    [Fact]
+    public void NestedArrayOfFunctions_BoundInnerArrayBesideAConflictingOne_IsE0001() =>
+        AssertSingleError(IntAndFloatFunctions + """
+            gs := [g]
+            fss := [gs, [h]]
+            """, "E0001", 4, 13);
+
+    [Fact]
+    public void NestedArrayOfFunctions_BoundInnerArrayBesideAnAgreeingOne_PublishesItsShape() =>
+        AssertSingleError(IntAndFloatFunctions + """
+            gs := [g]
+            fss := [[g], gs]
+            print(fss[1][0](2.5))
+            """, "E0004", 5, 17);
+
+    // A nullable function element publishes its shape as a function element does.
+    [Fact]
+    public void ArrayOfNullableFunctions_ElementRead_CarriesTheShape() =>
+        AssertSingleError(IntAndFloatFunctions + """
+            f: (fn(int): int)? := g
+            fs := [f]
+            k: (fn(float): float)? := fs[0]
+            """, "E0001", 5, 27);
+
+    [Fact]
+    public void NestedArrayOfFunctions_EmptyInnerArraysTwoLevelsDown_TakeTheSiblingShape() =>
+        AssertSingleError(IntAndFloatFunctions + """
+            fss := [[[]], [[g]]]
+            print(fss[0][0][0](2.5))
+            """, "E0004", 4, 20);
+
+    // After an element of unknown type the flat kinds are not compared, so an array and a
+    // function element are not compared as constraints either.
+    [Theory]
+    [InlineData("[u, [g], h]")]
+    [InlineData("[[g], u, h]")]
+    [InlineData("[h, u, [g]]")]
+    public void ArrayLiteral_UnknownElementBeforeMixedKinds_IsAccepted(string literal) =>
+        AssertNoErrors(IntAndFloatFunctions + $$"""
+            mk := (u) => {
+                fss := {{literal}}
+                return 1
+            }
+            """);
+
     /// <summary>
     /// The measured program: the conflict is reported at the inner array that brings it, and
     /// the annotation is refused for the shape the elements before it combined to, as an

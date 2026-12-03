@@ -214,6 +214,14 @@ public sealed partial class TypeChecker : AstVisitor<GrobType> {
     private readonly Dictionary<ArrayLiteralExpr, ArrayTypeDescriptor> _arrayLiteralDescriptors =
         new(ReferenceEqualityComparer.Instance);
 
+    // _arrayLiteralConstraints maps each non-empty array literal to the descriptor its
+    // elements were checked against (D-463), which keeps every function shape met where the
+    // published descriptor in _arrayLiteralDescriptors leaves one untracked, so a literal
+    // holding this one compares its siblings against those shapes. Populated by
+    // VisitArrayLiteral; read only by ArrayConstraintOf.
+    private readonly Dictionary<ArrayLiteralExpr, ArrayTypeDescriptor> _arrayLiteralConstraints =
+        new(ReferenceEqualityComparer.Instance);
+
     // _mapLiteralDescriptors mirrors _arrayLiteralDescriptors for map<K, V>{ ... } literals
     // (D-376), keyed by reference identity for the same reason. Populated by VisitMapLiteral;
     // consulted wherever a map-typed binding, indexer or for...in loop needs to resolve its

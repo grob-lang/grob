@@ -328,6 +328,16 @@ public sealed class ArrayElementTypeCheckerTests {
         AssertSingleError(bag, "E0001", 1, 15);
     }
 
+    // The refused inner array leaves the literal's element unknown whichever comes first, so
+    // the annotation adds no second error for the same cause.
+    [Theory]
+    [InlineData("[[1, \"a\"], [2]]", 23)]
+    [InlineData("[[2], [1, \"a\"]]", 28)]
+    public void NestedArrayLiteral_InnerArrayAlreadyRefused_AnnotationAddsNoSecondErrorInEitherOrder(string literal, int column) {
+        DiagnosticBag bag = Check($"rows: int[][] := {literal}\n");
+        AssertSingleError(bag, "E0001", 1, column);
+    }
+
     // R-86's nested literal: an annotated int binding names its element type where an
     // inferred one does not, and two inner arrays combine whichever names it.
     [Theory]

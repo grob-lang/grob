@@ -3172,16 +3172,40 @@ public sealed partial class TypeChecker {
     /// <see cref="UnifyArrayElementType"/> (int/float widening, E0001 on a genuine
     /// mismatch — <c>[1, "a"]</c>). An empty literal infers nothing; its element type
     /// comes from context (an annotation), consistent with §9's empty-literal rule.
+    /// <para>
+    /// A function element contributes its shape, and an array element its own element
+    /// descriptor, to the literal's descriptor (D-463), by one rule at every nesting level,
+    /// so the literal's type does not depend on the order of its elements. Each element
+    /// gives three things:
+    /// </para>
+    /// <list type="bullet">
+    /// <item>a <em>kind</em>: an element of unknown kind gives no constraint, and leaves the
+    /// published element unknown;</item>
+    /// <item>a <em>checking constraint</em>: the first shape met at each position, combined
+    /// with each later one by <see cref="FunctionTypeDescriptor.Merge"/>; a conflict is one
+    /// E0001 at the element that brings it, the running constraint stands and no later
+    /// element is compared, as after a flat kind mismatch. An untracked
+    /// function, an array of unknown contents and the empty literal <c>[]</c> give none;</item>
+    /// <item>a <em>published descriptor</em>, what a read of an element claims: a shape is
+    /// published only where every element was checked against it, so an untracked function
+    /// leaves the shape untracked and an array of unknown contents leaves the element
+    /// unknown;</item>
+    /// <item><em>known emptiness</em>: only the empty literal <c>[]</c>, directly or nested in
+    /// a literal, is known to hold nothing, so only it takes its siblings' published
+    /// descriptor. A binding or call result is not, as it may have been filled since.</item>
+    /// </list>
+    /// <para>
+    /// The constraint is kept in <see cref="_arrayLiteralConstraints"/> beside the published
+    /// descriptor, so a literal holding this one checks its siblings against every shape this
+    /// one met, at every depth. <see cref="CombineElementContents"/> applies the rule.
+    /// </para>
     /// </remarks>
     public override GrobType VisitArrayLiteral(ArrayLiteralExpr node) {
         if (node.Elements.Count == 0) return GrobType.Array;
 
         GrobType elementKind = GrobType.Unknown;
         string? elementNamedTypeName = null;
-        ArrayTypeDescriptor? elementArrayDescriptor = null;
-        ArrayTypeDescriptor? elementArrayConstraint = null;
-        FunctionTypeDescriptor? elementShape = null;
-        bool shapeUntracked = false;
+        (ArrayTypeDescriptor? Published, ArrayTypeDescriptor? Constraint, bool Conflicted) contents = (null, null, false);
         bool haveFirst = false;
 
         foreach (Expression element in node.Elements) {
@@ -3191,122 +3215,96 @@ public sealed partial class TypeChecker {
             if (!haveFirst) {
                 elementKind = elemType;
                 elementNamedTypeName = GetStructTypeName(element);
-                elementArrayDescriptor = ArrayDescriptorOf(element);
-                elementArrayConstraint = elementArrayDescriptor;
-                elementShape = ExpressionDescriptor(element);
-                shapeUntracked = elementShape is null;
                 haveFirst = true;
-                continue;
+            } else {
+                elementKind = UnifyArrayElementType(elementKind, elemType, element.Range);
+                // Once the flat unify has failed, no element's identity is compared again.
+                if (elementKind == GrobType.Error) continue;
+                // A matching flat kind is not sufficient identity for structs: [A{}, B{}]
+                // shares the flat kind Struct yet differs nominally (D-351).
+                CheckArrayElementIdentity(elementKind, elementNamedTypeName, element);
             }
-
-            GrobType unified = UnifyArrayElementType(elementKind, elemType, element.Range);
-            // A matching flat kind is not sufficient identity for structs and nested arrays:
-            // [A{}, B{}] and [[1], ["a"]] both share a flat kind (Struct, Array) yet differ
-            // nominally / structurally. Reject those so a T[] literal cannot smuggle a U
-            // element (D-351). Only checked when the flat unify itself did not already fail.
-            if (unified != GrobType.Error) {
-                CheckArrayElementIdentity(unified, elementNamedTypeName, element);
-                (elementArrayDescriptor, elementArrayConstraint) =
-                    CombineInnerArray(unified, (elementArrayDescriptor, elementArrayConstraint), element);
-                (elementShape, shapeUntracked) = CombineElementShape(unified, (elementShape, shapeUntracked), element);
-            }
-            elementKind = unified;
+            contents = CombineElementContents(contents, elemType, element);
         }
 
-        bool tracksShape = elementKind is GrobType.Function or GrobType.NullableFunction && !shapeUntracked;
+        // An element of an array of functions carries a shape only when its kind is a
+        // function's, so an array refused for mixing kinds claims none.
+        FunctionTypeDescriptor? publishedShape = elementKind is GrobType.Function or GrobType.NullableFunction
+            ? contents.Published?.ElementFunctionDescriptor
+            : null;
         _arrayLiteralDescriptors[node] = new ArrayTypeDescriptor(
-            elementKind, elementNamedTypeName, elementArrayDescriptor, tracksShape ? elementShape : null);
+            elementKind, elementNamedTypeName, contents.Published?.ElementArrayDescriptor, publishedShape);
+        _arrayLiteralConstraints[node] = new ArrayTypeDescriptor(
+            elementKind, elementNamedTypeName, contents.Constraint?.ElementArrayDescriptor,
+            contents.Constraint?.ElementFunctionDescriptor);
         return GrobType.Array;
     }
 
     /// <summary>
-    /// Combines a function element's shape with the shapes of the elements before it
-    /// (D-463), as a ternary's arms combine (D-448 Decision 7), so <c>[g, h]</c> with
-    /// <c>g: fn(int): int</c> and <c>h: fn(float): float</c> is E0001 and an inferred lambda
-    /// beside a typed function takes its types. A function element whose shape is not
-    /// tracked marks the array untracked, so no element's shape is claimed for one that was
-    /// never checked against it. Returns the combined shape, or the running one where the
-    /// element's conflicts, with the untracked mark.
+    /// An array descriptor whose element is unknown: what an element of unknown kind, or an
+    /// array of unknown contents, leaves a literal's published descriptor holding (D-463).
     /// </summary>
-    private (FunctionTypeDescriptor? Shape, bool Untracked) CombineElementShape(
-            GrobType unifiedKind, (FunctionTypeDescriptor? Shape, bool Untracked) running, Expression element) {
-        if (unifiedKind is not (GrobType.Function or GrobType.NullableFunction)) return running;
-        if (CombineShape(running, ExpressionDescriptor(element)) is { } combined) return combined;
-        EmitError(ErrorCatalog.E0001,
-            "Array literal elements must share a type; found function types that do not match.",
-            element.Range);
-        return running;
-    }
+    private static readonly ArrayTypeDescriptor UnknownContents = new(GrobType.Unknown);
 
     /// <summary>
-    /// The rule <see cref="CombineElementShape"/> applies to one more function element's
-    /// <paramref name="shape"/>, shared with the inner arrays of a nested literal (D-463): a
-    /// shape not tracked marks the result untracked, the first tracked shape is taken, and
-    /// two tracked shapes combine by <see cref="FunctionTypeDescriptor.Merge"/>. Returns
-    /// <see langword="null"/> when they conflict, leaving the diagnostic to the caller.
+    /// Folds one element of an array literal into the published descriptor and the checking
+    /// constraint of the elements before it, by the rule <see cref="VisitArrayLiteral"/>
+    /// sets out (D-463). Both are descriptors of an array holding the elements so far: the
+    /// element is wrapped as one, its kind with its shape for a function and its own
+    /// contents for an array, so the direct elements and the inner arrays of a nested
+    /// literal combine by the same <see cref="TryCombineConstraints"/> and
+    /// <see cref="CombinePublished"/>. An element of another kind contributes nothing here,
+    /// its kind and struct identity being checked by <see cref="UnifyArrayElementType"/> and
+    /// <see cref="CheckArrayElementIdentity"/>. A conflict is E0001 at the element and both
+    /// running descriptors stand; it is reported once for the literal, as a flat kind
+    /// mismatch is, so no later element is compared.
     /// </summary>
-    private static (FunctionTypeDescriptor? Shape, bool Untracked)? CombineShape(
-            (FunctionTypeDescriptor? Shape, bool Untracked) running, FunctionTypeDescriptor? shape) {
-        if (shape is null) return (running.Shape, true);
-        if (running.Shape is null) return (shape, running.Untracked);
-        return FunctionTypeDescriptor.Merge(running.Shape, shape) is { } combined ? (combined, running.Untracked) : null;
-    }
+    private (ArrayTypeDescriptor? Published, ArrayTypeDescriptor? Constraint, bool Conflicted) CombineElementContents(
+            (ArrayTypeDescriptor? Published, ArrayTypeDescriptor? Constraint, bool Conflicted) running,
+            GrobType elemType, Expression element) {
+        if (running.Conflicted) return running;
+        if (elemType == GrobType.Unknown) return (UnknownContents, running.Constraint, false);
+        bool isFunction = elemType is GrobType.Function or GrobType.NullableFunction;
+        if (!isFunction && elemType is not (GrobType.Array or GrobType.NullableArray)) return running;
+        // After an element of unknown kind the flat unify compares no kinds, so an element of
+        // another kind than the constraint's is not compared with it either.
+        if (running.Constraint is { } held && held.ElementKind != elemType) return running;
 
-    /// <summary>
-    /// Combines an array element of a nested literal (<c>T[][]</c>) with the inner arrays
-    /// before it, as the elements of one array combine, so the literal's type does not
-    /// depend on their order (D-351, D-463): <c>[[(n) => n], [g], [h]]</c> is E0001 at
-    /// <c>[h]</c> as <c>[[g], [h]]</c> is, and <c>[[], [g]]</c> is a <c>(fn(int): int)[][]</c>
-    /// as <c>[[g], []]</c> is. A conflict is E0001 at the inner array that brings it, once,
-    /// and the running descriptors are kept, as <see cref="CombineElementShape"/> keeps its
-    /// running shape. Two descriptors run, as <see cref="CombineElementShape"/> runs a shape
-    /// and an untracked mark: the one published, where an inner array of untracked functions
-    /// leaves no shape, and the constraint later inner arrays are checked against, which
-    /// keeps every shape met, so <c>[[g], [u], [h]]</c> with <c>u</c> untracked is E0001 at
-    /// <c>[h]</c> as <c>[g, u, h]</c> is.
-    /// </summary>
-    private (ArrayTypeDescriptor? Published, ArrayTypeDescriptor? Constraint) CombineInnerArray(
-            GrobType unifiedKind, (ArrayTypeDescriptor? Published, ArrayTypeDescriptor? Constraint) running, Expression element) {
-        if (unifiedKind is not (GrobType.Array or GrobType.NullableArray)) return running;
-        ArrayTypeDescriptor? next = ArrayDescriptorOf(element);
-        if (!TryCombineArrayDescriptors(running.Constraint, next, publish: false, out ArrayTypeDescriptor? constraint)) {
+        FunctionTypeDescriptor? shape = isFunction ? ExpressionDescriptor(element) : null;
+        ArrayTypeDescriptor constraint = new(elemType, null, isFunction ? null : ArrayConstraintOf(element), shape);
+        if (!TryCombineConstraints(running.Constraint, constraint, out ArrayTypeDescriptor? combined)) {
             EmitError(ErrorCatalog.E0001,
-                "Array literal elements must share a nested element type.",
+                isFunction
+                    ? "Array literal elements must share a type; found function types that do not match."
+                    : "Array literal elements must share a nested element type.",
                 element.Range);
-            return running;
+            return running with { Conflicted = true };
         }
-        // The published descriptor holds no shape the constraint does not, so where the
-        // constraint combines it combines too.
-        TryCombineArrayDescriptors(running.Published, next, publish: true, out ArrayTypeDescriptor? published);
-        return (published, constraint);
+        ArrayTypeDescriptor published = new(elemType, null, isFunction ? null : PublishedContentsOf(element), shape);
+        return (CombinePublished(running.Published, published), combined, false);
     }
 
     /// <summary>
-    /// Combines two inner arrays' element descriptors. A side with no descriptor, as an empty
-    /// literal has, takes the other's; a side whose element kind is
-    /// <see cref="GrobType.Unknown"/> or <see cref="GrobType.Error"/> leaves the running one,
-    /// permissive as <see cref="ArrayElementAssignable"/> is. Otherwise the kinds must be
-    /// equal and so must two struct names, a nested array's descriptors combine in turn and
-    /// a function element's shapes combine by <see cref="CombineShape"/>. With
-    /// <paramref name="publish"/>, a shape not tracked on either side leaves the element
-    /// untracked; without it, the shape met is kept to check later ones against.
-    /// <see langword="false"/> on a conflict.
+    /// Combines two checking constraints (D-463). A side that gives none, absent or of
+    /// unknown or error kind, takes the other. Otherwise the kinds must be equal and so must
+    /// two struct names, the nested constraints combine in turn and two function shapes by
+    /// <see cref="TryCombineShapes"/>. <see langword="false"/> on a conflict.
     /// </summary>
-    private static bool TryCombineArrayDescriptors(
-            ArrayTypeDescriptor? running, ArrayTypeDescriptor? next, bool publish, out ArrayTypeDescriptor? combined) {
-        combined = running ?? next;
-        if (running is null || next is null) return true;
-        if (running.ElementKind is GrobType.Unknown or GrobType.Error ||
-            next.ElementKind is GrobType.Unknown or GrobType.Error) {
+    private static bool TryCombineConstraints(
+            ArrayTypeDescriptor? running, ArrayTypeDescriptor? next, out ArrayTypeDescriptor? combined) {
+        if (GivesNoConstraint(running)) {
+            combined = next;
             return true;
         }
-        if (running.ElementKind != next.ElementKind) return false;
-        if (running.ElementNamedTypeName is not null && next.ElementNamedTypeName is not null &&
-            !string.Equals(running.ElementNamedTypeName, next.ElementNamedTypeName, StringComparison.Ordinal)) {
+        combined = running;
+        if (GivesNoConstraint(next)) return true;
+        if (running.ElementKind != next.ElementKind ||
+            (running.ElementNamedTypeName is not null && next.ElementNamedTypeName is not null &&
+                !string.Equals(running.ElementNamedTypeName, next.ElementNamedTypeName, StringComparison.Ordinal))) {
             return false;
         }
-        if (!TryCombineArrayDescriptors(running.ElementArrayDescriptor, next.ElementArrayDescriptor, publish, out ArrayTypeDescriptor? nested) ||
-            !TryCombineElementShapes(running, next, publish, out FunctionTypeDescriptor? shape)) {
+        if (!TryCombineConstraints(running.ElementArrayDescriptor, next.ElementArrayDescriptor, out ArrayTypeDescriptor? nested) ||
+            !TryCombineShapes(running.ElementFunctionDescriptor, next.ElementFunctionDescriptor, out FunctionTypeDescriptor? shape)) {
             return false;
         }
         combined = new ArrayTypeDescriptor(
@@ -3314,27 +3312,88 @@ public sealed partial class TypeChecker {
         return true;
     }
 
+    private static bool GivesNoConstraint([NotNullWhen(false)] ArrayTypeDescriptor? descriptor) =>
+        descriptor is null || descriptor.ElementKind is GrobType.Unknown or GrobType.Error;
+
     /// <summary>
-    /// The function shape two inner arrays of functions combine to, by
-    /// <see cref="CombineShape"/>: with <paramref name="publish"/>, an element shape not
-    /// tracked on either side leaves none; without it, the shape met is kept. An array whose
-    /// element is not a function has none to combine.
+    /// Combines two function shapes of a checking constraint (D-463): an untracked shape
+    /// gives none, so the other is kept, and two tracked shapes combine by
+    /// <see cref="FunctionTypeDescriptor.Merge"/>, as a ternary's arms do (D-448 Decision 7),
+    /// so an inferred lambda beside a typed function takes its types. <see langword="false"/>
+    /// when they conflict.
     /// </summary>
-    private static bool TryCombineElementShapes(
-            ArrayTypeDescriptor running, ArrayTypeDescriptor next, bool publish, out FunctionTypeDescriptor? shape) {
-        shape = null;
-        if (running.ElementKind is not (GrobType.Function or GrobType.NullableFunction)) return true;
-        FunctionTypeDescriptor? held = running.ElementFunctionDescriptor;
-        if (CombineShape((held, held is null), next.ElementFunctionDescriptor) is not { } merged) return false;
-        shape = publish && merged.Untracked ? null : merged.Shape;
-        return true;
+    private static bool TryCombineShapes(
+            FunctionTypeDescriptor? running, FunctionTypeDescriptor? next, out FunctionTypeDescriptor? combined) {
+        if (running is null || next is null) {
+            combined = running ?? next;
+            return true;
+        }
+        combined = FunctionTypeDescriptor.Merge(running, next);
+        return combined is not null;
     }
+
+    /// <summary>
+    /// Combines two published descriptors (D-463), after their constraints have combined. An
+    /// absent side, an empty literal, takes the other; a side of unknown or error kind
+    /// leaves the element unknown; otherwise the nested descriptors combine in turn and a
+    /// function shape stays tracked only when both sides track it.
+    /// </summary>
+    private static ArrayTypeDescriptor? CombinePublished(ArrayTypeDescriptor? running, ArrayTypeDescriptor? next) {
+        if (running is null) return next;
+        if (next is null) return running;
+        if (running.ElementKind is GrobType.Unknown or GrobType.Error || next.ElementKind is GrobType.Unknown or GrobType.Error) {
+            return UnknownContents;
+        }
+        FunctionTypeDescriptor? shape =
+            running.ElementFunctionDescriptor is { } left && next.ElementFunctionDescriptor is { } right
+                ? FunctionTypeDescriptor.Merge(left, right)
+                : null;
+        return new ArrayTypeDescriptor(
+            running.ElementKind, running.ElementNamedTypeName ?? next.ElementNamedTypeName,
+            CombinePublished(running.ElementArrayDescriptor, next.ElementArrayDescriptor), shape);
+    }
+
+    /// <summary>
+    /// The checking constraint an array element gives (D-463): a literal's kept constraint,
+    /// through any grouping, or the published descriptor of anything else, which was checked
+    /// where it was built. An empty literal gives none.
+    /// </summary>
+    private ArrayTypeDescriptor? ArrayConstraintOf(Expression element) => element switch {
+        ArrayLiteralExpr literal => _arrayLiteralConstraints.GetValueOrDefault(literal),
+        GroupingExpr grouping => ArrayConstraintOf(grouping.Inner),
+        _ => ArrayDescriptorOf(element),
+    };
+
+    /// <summary>
+    /// The published descriptor an array element contributes (D-463): a literal's own,
+    /// through any grouping, where an empty literal gives none and so takes its siblings';
+    /// anything else with every element it does not describe marked unknown by
+    /// <see cref="WithUnknownContents"/>, as its contents are not known to be empty.
+    /// </summary>
+    private ArrayTypeDescriptor? PublishedContentsOf(Expression element) => element switch {
+        ArrayLiteralExpr literal => _arrayLiteralDescriptors.GetValueOrDefault(literal),
+        GroupingExpr grouping => PublishedContentsOf(grouping.Inner),
+        _ => WithUnknownContents(ArrayDescriptorOf(element)),
+    };
+
+    /// <summary>
+    /// <paramref name="descriptor"/> with an absent descriptor, at any depth, made
+    /// <see cref="UnknownContents"/>, so an array whose contents are not described does not
+    /// take a sibling's published descriptor as an empty literal does.
+    /// </summary>
+    private static ArrayTypeDescriptor WithUnknownContents(ArrayTypeDescriptor? descriptor) => descriptor switch {
+        null => UnknownContents,
+        { ElementKind: GrobType.Array or GrobType.NullableArray } => new ArrayTypeDescriptor(
+            descriptor.ElementKind, descriptor.ElementNamedTypeName,
+            WithUnknownContents(descriptor.ElementArrayDescriptor), descriptor.ElementFunctionDescriptor),
+        _ => descriptor,
+    };
 
     /// <summary>
     /// Enforces that a struct array-literal element beyond the first shares not just the
     /// running flat element kind (already unified by <see cref="UnifyArrayElementType"/>) but
-    /// the running named struct. Emits E0001 on a mismatch. A nested array element's identity
-    /// is combined by <see cref="CombineInnerArray"/>. Split out to keep
+    /// the running named struct. Emits E0001 on a mismatch. A function or nested array
+    /// element's identity is combined by <see cref="CombineElementContents"/>. Split out to keep
     /// <see cref="VisitArrayLiteral"/> under the analyser's cognitive-complexity bar.
     /// </summary>
     private void CheckArrayElementIdentity(GrobType elementKind, string? runningNamedTypeName, Expression element) {
