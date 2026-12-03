@@ -353,6 +353,17 @@ public sealed class TypeCheckerFunctionTypeIdentityTests {
             print(k[0][0](3))
             """);
 
+    // An inner array holding an untracked function leaves the literal untracked, as an
+    // untracked element leaves one array, in either order.
+    [Theory]
+    [InlineData("[[box.op], [g]]")]
+    [InlineData("[[g], [box.op]]")]
+    public void NestedArrayOfFunctions_UntrackedInnerArrayBesideATypedOne_LeavesTheLiteralUntracked(string literal) =>
+        AssertNoErrors(IntAndFloatFunctions + $$"""
+            box := #{ op: (s) => s + "!" }
+            fss: (fn(float): float)[][] := {{literal}}
+            """);
+
     [Theory]
     [InlineData("[[(n) => n], [g]]")]
     [InlineData("[[], [g]]")]

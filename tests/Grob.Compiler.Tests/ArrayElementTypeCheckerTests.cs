@@ -315,6 +315,20 @@ public sealed class ArrayElementTypeCheckerTests {
         AssertSingleError(bag, "E0001", 1, 15);
     }
 
+    // R-86's nested literal: an annotated int binding names its element type where an
+    // inferred one does not, and two inner arrays combine whichever names it.
+    [Theory]
+    [InlineData("[[v26, 2], [2, v25]]")]
+    [InlineData("[[2, v25], [v26, 2]]")]
+    public void NestedArrayLiteral_AnnotatedAndInferredIntInnerArrays_IsAccepted(string literal) {
+        DiagnosticBag bag = Check($"""
+            v25 := 2
+            v26: int := v25
+            m := {literal}
+            """);
+        Assert.False(bag.HasErrors, FormatDiagnostics(bag));
+    }
+
     [Theory]
     [InlineData("[[x], [1]]")]
     [InlineData("[[1], [x]]")]
