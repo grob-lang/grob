@@ -416,6 +416,51 @@ public sealed class TypeCheckerCollectionAssignmentTests {
             """, "E0005", 5, 12);
 
     [Fact]
+    public void GlobalAliasOfACall_FunctionDeclaredAboveReturnsItAsAnotherMap_IsE0005() =>
+        // `alias := g` keeps the descriptor `g` has by the time it is resolved (CodeRabbit).
+        AssertSingleError("""
+            fn strings(): map<string, string> {
+                return map<string, string>{ "k": "a" }
+            }
+            fn wrong(): map<string, int> {
+                return alias
+            }
+            g := strings()
+            alias := g
+            """, "E0005", 5, 12);
+
+    [Fact]
+    public void GlobalAliasOfAMapLiteral_FunctionDeclaredAboveReturnsItAsAnotherMap_IsE0005() =>
+        AssertSingleError("""
+            fn wrong(): map<string, int> {
+                return alias
+            }
+            g := map<string, string>{ "k": "a" }
+            alias := g
+            """, "E0005", 2, 12);
+
+    [Fact]
+    public void GlobalAliasOfAMap_FunctionDeclaredAboveReturnsItAsTheSameMap_IsAccepted() =>
+        AssertNoErrors("""
+            fn same(): map<string, string> {
+                return alias
+            }
+            g := map<string, string>{ "k": "a" }
+            alias := g
+            """);
+
+    [Fact]
+    public void ArrayBinding_LiteralOfFunctionsOfTwoShapes_ReportsOnlyTheLiteral() =>
+        // The conflict is at `h`; the assignment is not reported again against the array of
+        // `fn(float): float` (D-464).
+        AssertSingleError("""
+            g: fn(int): int := (n) => n + 1
+            h: fn(float): float := (n) => n * 2.0
+            fs: (fn(float): float)[] := [(n) => n * 2.0]
+            fs = [g, h]
+            """, "E0001", 4, 10);
+
+    [Fact]
     public void GlobalFromACall_FunctionDeclaredAboveReturnsItAsTheSameMap_IsAccepted() =>
         AssertNoErrors("""
             fn strings(): map<string, string> {
