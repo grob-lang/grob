@@ -364,6 +364,17 @@ public sealed class TypeCheckerFunctionTypeIdentityTests {
             fss: (fn(float): float)[][] := {{literal}}
             """);
 
+    // The untracked inner array publishes no shape, but the shapes on either side of it are
+    // still compared, as an untracked element between two typed ones is in one array.
+    [Theory]
+    [InlineData("[[g], [box.op], [h]]")]
+    [InlineData("[[box.op], [g], [h]]")]
+    public void NestedArrayOfFunctions_UntrackedInnerArrayBetweenConflictingOnes_IsStillE0001(string literal) =>
+        AssertSingleError(IntAndFloatFunctions + $$"""
+            box := #{ op: (s) => s + "!" }
+            fss := {{literal}}
+            """, "E0001", 4, 24);
+
     [Theory]
     [InlineData("[[(n) => n], [g]]")]
     [InlineData("[[], [g]]")]

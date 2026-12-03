@@ -19566,8 +19566,10 @@ while `[[g], [(n) => n]]` was refused though `[g, (n) => n]` is accepted. `Combi
 the elements' shapes already combined by, now serves both, and `TryCombineArrayDescriptors` applies
 it level by level, so a literal three levels deep takes the same path. A conflict is one E0001 at
 the inner array that brings it, in any order; an inner array already refused for its own elements
-adds no second. An empty inner array takes the others' element type, as one placed last already
-did, so `items: string[][] := [[], [1]]`, which type-checked and stopped at run time, is refused as
+adds no second. An inner array of untracked functions publishes no shape, as an untracked element
+leaves one array none, but the shapes on either side of it are still compared, so `[[g], [u], [h]]`
+with `u` untracked is E0001 at `[h]` as `[g, u, h]` is. An empty inner array takes the others'
+element type, as one placed last already did, so `items: string[][] := [[], [1]]`, which type-checked and stopped at run time, is refused as
 `[[1], []]` was (D-351). An annotated literal with a conflict is refused at its annotation as well,
 as `fs: (fn(float): float)[] := [g, h]` already is. A function declared with `fn` is still
 `unknown` as a value and so unchecked in any literal, R-82's: the review's program, written with
@@ -19662,8 +19664,10 @@ one triage copy, each holding R-86's nested literal of `int` arrays where one in
 element type and another does not: refused before, accepted now, two running clean and two reaching
 an error the program raises at run time, an allowed outcome. That is R-86's nested half, which the
 inner arrays' combining fixes; its ternary half stays. No finding appeared or went, so no known
-entry changes. The 33 programs only the second run holds are this round's probes; the five that
-are findings name a function declared with `fn` in an array of functions, R-82's.
+entry changes. The 42 programs only the second run holds are this round's probes. Nine are
+findings, none of this change: five put a function declared with `fn` in an array of functions,
+R-82's, and four index an array with a `string` or a `map<string, int>` with an `int`, R-93's
+for the array; the map's key is not on file.
 
 **Rejected.** Comparing an identity by the value rules inside a function type, which admits an
 `IoError` position for a `GrobError` one and so a callee handed the root it does not read. Keeping a
@@ -19707,9 +19711,12 @@ return and on a bound; each fails with the identities left out of the copy. For 
 PR #281, `TypeCheckerFunctionTypeIdentityTests` asserts one E0001 with its line and column for
 conflicting inner arrays in seven orders and depths, an inferred lambda's array and an empty one
 first among them, that agreeing inner arrays bind to `(fn(int): int)[][]` and that their combined
-shape is refused for `(fn(float): float)[][]`, and both errors of the annotated program;
+shape is refused for `(fn(float): float)[][]`, an untracked inner array leaving the literal
+untracked yet still checked between two conflicting ones, and both errors of the annotated program;
 `ArrayElementTypeCheckerTests` the empty inner array beside an `int` one in either order, a struct
-and a three-level mismatch, an inner array already refused and one of `unknown` elements;
+and a three-level mismatch, an `int` row and a `float` row refused in either order, R-86's
+annotated and inferred `int` rows accepted, an inner array already refused and one of `unknown`
+elements;
 `TypeCheckerFunctionTypeInvarianceTests` that an `insert` refused for its index adds no dependent
 E0001, that it and a `set` refused for its key still check the value, and that the `set` reports
 its key alone; and `FunctionTypeIdentityTests` in `Grob.Integration.Tests` runs the nested program

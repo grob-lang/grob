@@ -3174,6 +3174,7 @@ public sealed partial class TypeChecker {
         GrobType elementKind = GrobType.Unknown;
         string? elementNamedTypeName = null;
         ArrayTypeDescriptor? elementArrayDescriptor = null;
+        ArrayTypeDescriptor? elementArrayConstraint = null;
         FunctionTypeDescriptor? elementShape = null;
         bool shapeUntracked = false;
         bool haveFirst = false;
@@ -3186,6 +3187,7 @@ public sealed partial class TypeChecker {
                 elementKind = elemType;
                 elementNamedTypeName = GetStructTypeName(element);
                 elementArrayDescriptor = ArrayDescriptorOf(element);
+                elementArrayConstraint = elementArrayDescriptor;
                 elementShape = ExpressionDescriptor(element);
                 shapeUntracked = elementShape is null;
                 haveFirst = true;
@@ -3199,7 +3201,8 @@ public sealed partial class TypeChecker {
             // element (D-351). Only checked when the flat unify itself did not already fail.
             if (unified != GrobType.Error) {
                 CheckArrayElementIdentity(unified, elementNamedTypeName, element);
-                elementArrayDescriptor = CombineInnerArray(unified, elementArrayDescriptor, element);
+                (elementArrayDescriptor, elementArrayConstraint) =
+                    CombineInnerArray(unified, (elementArrayDescriptor, elementArrayConstraint), element);
                 (elementShape, shapeUntracked) = CombineElementShape(unified, (elementShape, shapeUntracked), element);
             }
             elementKind = unified;
@@ -3250,18 +3253,27 @@ public sealed partial class TypeChecker {
     /// depend on their order (D-351, D-463): <c>[[(n) => n], [g], [h]]</c> is E0001 at
     /// <c>[h]</c> as <c>[[g], [h]]</c> is, and <c>[[], [g]]</c> is a <c>(fn(int): int)[][]</c>
     /// as <c>[[g], []]</c> is. A conflict is E0001 at the inner array that brings it, once,
-    /// and the running descriptor is kept, as <see cref="CombineElementShape"/> keeps its
-    /// running shape.
+    /// and the running descriptors are kept, as <see cref="CombineElementShape"/> keeps its
+    /// running shape. Two descriptors run, as <see cref="CombineElementShape"/> runs a shape
+    /// and an untracked mark: the one published, where an inner array of untracked functions
+    /// leaves no shape, and the constraint later inner arrays are checked against, which
+    /// keeps every shape met, so <c>[[g], [u], [h]]</c> with <c>u</c> untracked is E0001 at
+    /// <c>[h]</c> as <c>[g, u, h]</c> is.
     /// </summary>
-    private ArrayTypeDescriptor? CombineInnerArray(GrobType unifiedKind, ArrayTypeDescriptor? running, Expression element) {
+    private (ArrayTypeDescriptor? Published, ArrayTypeDescriptor? Constraint) CombineInnerArray(
+            GrobType unifiedKind, (ArrayTypeDescriptor? Published, ArrayTypeDescriptor? Constraint) running, Expression element) {
         if (unifiedKind is not (GrobType.Array or GrobType.NullableArray)) return running;
-        if (TryCombineArrayDescriptors(running, ArrayDescriptorOf(element), out ArrayTypeDescriptor? combined)) {
-            return combined;
+        ArrayTypeDescriptor? next = ArrayDescriptorOf(element);
+        if (!TryCombineArrayDescriptors(running.Constraint, next, publish: false, out ArrayTypeDescriptor? constraint)) {
+            EmitError(ErrorCatalog.E0001,
+                "Array literal elements must share a nested element type.",
+                element.Range);
+            return running;
         }
-        EmitError(ErrorCatalog.E0001,
-            "Array literal elements must share a nested element type.",
-            element.Range);
-        return running;
+        // The published descriptor holds no shape the constraint does not, so where the
+        // constraint combines it combines too.
+        TryCombineArrayDescriptors(running.Published, next, publish: true, out ArrayTypeDescriptor? published);
+        return (published, constraint);
     }
 
     /// <summary>
@@ -3270,11 +3282,13 @@ public sealed partial class TypeChecker {
     /// <see cref="GrobType.Unknown"/> or <see cref="GrobType.Error"/> leaves the running one,
     /// permissive as <see cref="ArrayElementAssignable"/> is. Otherwise the kinds must be
     /// equal and so must two struct names, a nested array's descriptors combine in turn and
-    /// a function element's shapes combine by <see cref="CombineShape"/>, where a shape not
-    /// tracked leaves the element untracked. <see langword="false"/> on a conflict.
+    /// a function element's shapes combine by <see cref="CombineShape"/>. With
+    /// <paramref name="publish"/>, a shape not tracked on either side leaves the element
+    /// untracked; without it, the shape met is kept to check later ones against.
+    /// <see langword="false"/> on a conflict.
     /// </summary>
     private static bool TryCombineArrayDescriptors(
-            ArrayTypeDescriptor? running, ArrayTypeDescriptor? next, out ArrayTypeDescriptor? combined) {
+            ArrayTypeDescriptor? running, ArrayTypeDescriptor? next, bool publish, out ArrayTypeDescriptor? combined) {
         combined = running ?? next;
         if (running is null || next is null) return true;
         if (running.ElementKind is GrobType.Unknown or GrobType.Error ||
@@ -3286,8 +3300,8 @@ public sealed partial class TypeChecker {
             !string.Equals(running.ElementNamedTypeName, next.ElementNamedTypeName, StringComparison.Ordinal)) {
             return false;
         }
-        if (!TryCombineArrayDescriptors(running.ElementArrayDescriptor, next.ElementArrayDescriptor, out ArrayTypeDescriptor? nested) ||
-            !TryCombineElementShapes(running, next, out FunctionTypeDescriptor? shape)) {
+        if (!TryCombineArrayDescriptors(running.ElementArrayDescriptor, next.ElementArrayDescriptor, publish, out ArrayTypeDescriptor? nested) ||
+            !TryCombineElementShapes(running, next, publish, out FunctionTypeDescriptor? shape)) {
             return false;
         }
         combined = new ArrayTypeDescriptor(
@@ -3297,16 +3311,17 @@ public sealed partial class TypeChecker {
 
     /// <summary>
     /// The function shape two inner arrays of functions combine to, by
-    /// <see cref="CombineShape"/>: an element shape not tracked on either side leaves none.
-    /// An array whose element is not a function has none to combine.
+    /// <see cref="CombineShape"/>: with <paramref name="publish"/>, an element shape not
+    /// tracked on either side leaves none; without it, the shape met is kept. An array whose
+    /// element is not a function has none to combine.
     /// </summary>
     private static bool TryCombineElementShapes(
-            ArrayTypeDescriptor running, ArrayTypeDescriptor next, out FunctionTypeDescriptor? shape) {
+            ArrayTypeDescriptor running, ArrayTypeDescriptor next, bool publish, out FunctionTypeDescriptor? shape) {
         shape = null;
         if (running.ElementKind is not (GrobType.Function or GrobType.NullableFunction)) return true;
         FunctionTypeDescriptor? held = running.ElementFunctionDescriptor;
         if (CombineShape((held, held is null), next.ElementFunctionDescriptor) is not { } merged) return false;
-        shape = merged.Untracked ? null : merged.Shape;
+        shape = publish && merged.Untracked ? null : merged.Shape;
         return true;
     }
 
