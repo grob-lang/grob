@@ -1313,10 +1313,12 @@ public sealed partial class TypeChecker {
     /// <see cref="CheckArrayElementArgument"/>, this is never descriptor-dependent: an
     /// <c>index: int</c> parameter's type is always statically known regardless of the
     /// receiver's element type. Returns whether the argument is accepted, so <c>insert</c>
-    /// records only an accepted store (D-463).
+    /// records only an accepted store (D-463): an argument that is itself an error, already
+    /// reported where it was written, is not accepted but adds no second diagnostic.
     /// </summary>
     private bool CheckArrayIntArgument(MemberAccessExpr memberAccess, GrobType argType, Expression argExpr, string parameterLabel) {
-        if (argType == GrobType.Error || argType == GrobType.Unknown || argType == GrobType.Int) {
+        if (argType == GrobType.Error) return false;
+        if (argType == GrobType.Unknown || argType == GrobType.Int) {
             return true;
         }
         EmitError(ErrorCatalog.E0004,
@@ -1484,10 +1486,13 @@ public sealed partial class TypeChecker {
     /// mirroring <see cref="CheckArrayElementArgument"/>'s identical latitude. This is a
     /// call-site argument check, unrelated to <see cref="ResolveMapValueDescriptor"/>'s
     /// separate, deliberate non-validation of a type annotation's <c>K</c> argument. Returns
-    /// whether the key is accepted, so <c>set</c> records only an accepted store (D-463).
+    /// whether the key is accepted, so <c>set</c> records only an accepted store (D-463): a
+    /// key that is itself an error, already reported, is not accepted but adds no second
+    /// diagnostic.
     /// </summary>
     private bool CheckMapKeyArgument(MemberAccessExpr memberAccess, GrobType argType, Expression argExpr) {
-        if (argType is GrobType.Error or GrobType.Unknown or GrobType.String) {
+        if (argType == GrobType.Error) return false;
+        if (argType is GrobType.Unknown or GrobType.String) {
             return true;
         }
         EmitError(ErrorCatalog.E0004,

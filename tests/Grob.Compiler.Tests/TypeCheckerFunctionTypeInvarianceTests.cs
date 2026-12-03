@@ -691,6 +691,38 @@ public sealed class TypeCheckerFunctionTypeInvarianceTests {
             h: fn(): float := fs[0]
             """, "E0004", 3, 11);
 
+    // An index that is itself an error was refused where it was written: the store is
+    // refused with no second index error, so the array keeps what it held.
+    [Fact]
+    public void ArrayElement_InsertAtAnUndefinedIndex_KeepsInferredReturnAndAddsNoSecondError() =>
+        AssertSingleError("""
+            fn id(f: fn(): int): fn(): int { return f }
+            fs := [() => 1]
+            fs.insert(missing, id(() => 2))
+            h: fn(): float := fs[0]
+            """, "E1001", 3, 11);
+
+    // The erroneous index does not stop the value being checked.
+    [Fact]
+    public void ArrayElement_InsertAtAnUndefinedIndexOfAMismatchedValue_ReportsBoth() {
+        (_, DiagnosticBag bag) = TypeCheckSource("""
+            fn id(f: fn(): string): fn(): string { return f }
+            fs := [() => 1]
+            fs.insert(missing, id(() => "s"))
+            """);
+        Assert.Collection(bag.Errors,
+            d => {
+                Assert.Equal("E1001", d.Code);
+                Assert.Equal(3, d.Range.Start.Line);
+                Assert.Equal(11, d.Range.Start.Column);
+            },
+            d => {
+                Assert.Equal("E0004", d.Code);
+                Assert.Equal(3, d.Range.Start.Line);
+                Assert.Equal(20, d.Range.Start.Column);
+            });
+    }
+
     // The index is refused, but the value is checked all the same: one error for each.
     [Fact]
     public void ArrayElement_InsertRefusedForItsIndexAndItsValue_ReportsBoth() {
@@ -774,6 +806,28 @@ public sealed class TypeCheckerFunctionTypeInvarianceTests {
                 h: fn(): int := m.values[0]
             }
             """, "E0004", 3, 11);
+
+    // An undefined key adds no second key error, and the value is still checked.
+    [Fact]
+    public void MapValue_SetAtAnUndefinedKeyOfAMismatchedValue_ReportsBoth() {
+        (_, DiagnosticBag bag) = TypeCheckSource("""
+            fn id(f: fn(): string): fn(): string { return f }
+            fn use(m: map<string, fn(): int>): void {
+                m.set(missing, id(() => "s"))
+            }
+            """);
+        Assert.Collection(bag.Errors,
+            d => {
+                Assert.Equal("E1001", d.Code);
+                Assert.Equal(3, d.Range.Start.Line);
+                Assert.Equal(11, d.Range.Start.Column);
+            },
+            d => {
+                Assert.Equal("E0004", d.Code);
+                Assert.Equal(3, d.Range.Start.Line);
+                Assert.Equal(20, d.Range.Start.Column);
+            });
+    }
 
     [Fact]
     public void MapValue_SetRefusedForItsKeyAndItsValue_ReportsBoth() {
