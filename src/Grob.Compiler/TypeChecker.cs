@@ -222,6 +222,12 @@ public sealed partial class TypeChecker : AstVisitor<GrobType> {
     private readonly Dictionary<ArrayLiteralExpr, ArrayTypeDescriptor> _arrayLiteralConstraints =
         new(ReferenceEqualityComparer.Instance);
 
+    // _erroneousIndexes holds each index expression whose index is itself an error, an
+    // undefined name for one, already reported where it was written (D-463). A store through
+    // it is refused, as an insert at such an index is, so it records no provenance.
+    // Populated by VisitIndex; read by VisitIndexAssignmentTarget.
+    private readonly HashSet<IndexExpr> _erroneousIndexes = new(ReferenceEqualityComparer.Instance);
+
     // _mapLiteralDescriptors mirrors _arrayLiteralDescriptors for map<K, V>{ ... } literals
     // (D-376), keyed by reference identity for the same reason. Populated by VisitMapLiteral;
     // consulted wherever a map-typed binding, indexer or for...in loop needs to resolve its

@@ -702,6 +702,16 @@ public sealed class TypeCheckerFunctionTypeInvarianceTests {
             h: fn(): float := fs[0]
             """, "E1001", 3, 11);
 
+    // An index assignment through an index that is itself an error is refused the same way.
+    [Fact]
+    public void ArrayElement_IndexAssignmentAtAnUndefinedIndex_KeepsInferredReturnAndAddsNoSecondError() =>
+        AssertSingleError("""
+            fn id(f: fn(): int): fn(): int { return f }
+            fs := [() => 1]
+            fs[missing] = id(() => 2)
+            h: fn(): float := fs[0]
+            """, "E1001", 3, 4);
+
     // An index of unknown type could be an int, so the store is accepted and recorded.
     [Fact]
     public void ArrayElement_InsertAtAnUnknownIndex_EndsTheInferredReturn() =>

@@ -59,6 +59,8 @@ public sealed class ArrayLiteralFunctionShapePermutationTests {
         ["u"] = new("[u]", false, false, true),
         ["op"] = new("[box.op]", false, false, true),
         ["filtered"] = new("[g].filter((f) => true)", false, false, true),
+        ["uG"] = new("[u, g]", true, false, true),
+        ["gOp"] = new("[g, box.op]", true, false, true),
     };
 
     private static readonly IReadOnlyDictionary<string, Item> Depth3Items = new Dictionary<string, Item> {

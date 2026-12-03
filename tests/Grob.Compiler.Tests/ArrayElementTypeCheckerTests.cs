@@ -360,6 +360,22 @@ public sealed class ArrayElementTypeCheckerTests {
         Assert.False(bag.HasErrors, FormatDiagnostics(bag));
     }
 
+    // An element of unknown type gives no constraint, so the inner array beside it is still
+    // compared with its siblings (D-463), as `[[[1]], [["a"]]]` is.
+    [Fact]
+    public void NestedArrayLiteral_UnknownElementBesideAConflictingInnerArray_IsE0001() {
+        DiagnosticBag bag = Check("k := (x) => [[x, [1]], [[\"a\"]]]\n");
+        AssertSingleError(bag, "E0001", 1, 24);
+    }
+
+    // The flat rule is untouched: after an element of unknown type, scalar kinds are not
+    // compared, so the rows of this literal give no constraint to compare.
+    [Fact]
+    public void NestedArrayLiteral_UnknownElementBesideScalarRowsOfAnotherKind_IsPermissive() {
+        DiagnosticBag bag = Check("k := (x) => [[x, 1], [\"a\"]]\n");
+        Assert.False(bag.HasErrors, FormatDiagnostics(bag));
+    }
+
     // ------------------------------------------------------------------
     // Parameter defaults (CodeRabbit, PR #140): CheckParameterDefaults must
     // enforce array-element compatibility and struct nominal identity, not

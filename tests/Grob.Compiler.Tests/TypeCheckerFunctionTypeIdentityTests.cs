@@ -8,9 +8,10 @@ using static Grob.Compiler.Tests.ParserTestHelpers;
 namespace Grob.Compiler.Tests;
 
 /// <summary>
-/// An array, a struct and a map in a function type's parameter or return, the element of an
-/// array of functions and the value of a map of functions are compared invariantly by their
-/// element, field and value types (D-326, D-463, R-98). <c>fn(int[]): int</c> is refused for
+/// A struct in a function type's parameter or return is compared by its declared name, and an
+/// array or a map there, the element of an array of functions and the value of a map of
+/// functions invariantly by their element and value types (D-326, D-463, R-98), so two structs
+/// of the same fields but different names do not match. <c>fn(int[]): int</c> is refused for
 /// <c>fn(float[]): int</c>, <c>fn(A): int</c> for <c>fn(B): int</c>, <c>(fn(int): int)[]</c>
 /// for <c>(fn(float): float)[]</c> and <c>map&lt;string, fn(int): int&gt;</c> for
 /// <c>map&lt;string, fn(float): float&gt;</c>, and a function read out of an array or a map

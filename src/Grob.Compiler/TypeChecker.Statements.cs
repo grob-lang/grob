@@ -288,7 +288,8 @@ public sealed partial class TypeChecker {
     /// the array or map the value goes into. The descriptor is replaced, never edited, and only
     /// on the binding the store goes through, so an alias taken before it keeps what it read
     /// (R-96). Callers make no call for a store refused for its value, its <c>insert</c>
-    /// index or its <c>set</c> key; a <c>readonly</c> root, whose store
+    /// index or its <c>set</c> key, or made through an index that is itself an error; a
+    /// <c>readonly</c> root, whose store
     /// E0204 refuses, a collection reached other than by index from a binding, a collection
     /// with no tracked function shape and a value with no tracked shape change nothing.
     /// </summary>
@@ -706,7 +707,10 @@ public sealed partial class TypeChecker {
             // A refused value is not stored, so the collection keeps what it held.
             return GrobType.Unknown;
         }
-        RecordStoredFunctionProvenance(indexTarget.Target, node.Value);
+        // An index that is itself an error refuses the store too, with no second diagnostic.
+        if (!_erroneousIndexes.Contains(indexTarget)) {
+            RecordStoredFunctionProvenance(indexTarget.Target, node.Value);
+        }
         return GrobType.Unknown;
     }
 

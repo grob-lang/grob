@@ -3142,7 +3142,7 @@ public sealed partial class TypeChecker {
     /// </remarks>
     public override GrobType VisitIndex(IndexExpr node) {
         Visit(node.Target);
-        Visit(node.Index);
+        if (Visit(node.Index) == GrobType.Error) _erroneousIndexes.Add(node);
 
         ArrayTypeDescriptor? arrayDescriptor = ArrayDescriptorOf(node.Target);
         if (arrayDescriptor is not null) {
@@ -3234,8 +3234,13 @@ public sealed partial class TypeChecker {
             : null;
         _arrayLiteralDescriptors[node] = new ArrayTypeDescriptor(
             elementKind, elementNamedTypeName, contents.Published?.ElementArrayDescriptor, publishedShape);
+        // An element of unknown kind gives no constraint, so the constraint keeps the kind the
+        // other elements gave it: [u, g] is checked as g's array beside [h].
+        GrobType constraintKind = elementKind == GrobType.Unknown && contents.Constraint is { } held
+            ? held.ElementKind
+            : elementKind;
         _arrayLiteralConstraints[node] = new ArrayTypeDescriptor(
-            elementKind, elementNamedTypeName, contents.Constraint?.ElementArrayDescriptor,
+            constraintKind, elementNamedTypeName, contents.Constraint?.ElementArrayDescriptor,
             contents.Constraint?.ElementFunctionDescriptor);
         return GrobType.Array;
     }
