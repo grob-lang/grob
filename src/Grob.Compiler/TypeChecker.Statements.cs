@@ -93,7 +93,7 @@ public sealed partial class TypeChecker {
         // A value already in error is not recorded, so its lambda is not rejected again.
         if (actual != GrobType.Error && _lambdaReturns.TryPeek(out List<LambdaReturn>? lambdaReturns)) {
             lambdaReturns.Add(node.Value is not null
-                ? new LambdaReturn(actual, ExpressionDescriptor(node.Value), ResultIdentity(node.Value, actual))
+                ? new LambdaReturn(actual, ExpressionDescriptor(node.Value), ResultIdentity(node.Value, actual), node.Value)
                 : new LambdaReturn(actual, null));
         }
 
@@ -146,7 +146,7 @@ public sealed partial class TypeChecker {
             // a direct lambda, a call result, or a bound function variable (D-326; Fix K).
             FunctionTypeDescriptor? expectedDesc =
                 _functionReturnDescriptors.TryPeek(out FunctionTypeDescriptor? peeked) ? peeked : null;
-            FunctionTypeDescriptor? actualDesc = ExpressionDescriptor(valueNode);
+            FunctionTypeDescriptor? actualDesc = DescriptorAtSite(valueNode, expectedDesc);
             return TypesAreAssignable(actual, expected, actualDesc, expectedDesc);
         }
         bool compatible = TypesAreAssignable(actual, expected);
@@ -256,101 +256,8 @@ public sealed partial class TypeChecker {
             return GrobType.Unknown;
         }
 
-        RecordAssignedFunctionProvenance(symbol, node.Value);
         return GrobType.Unknown;
     }
-
-    /// <summary>
-    /// A binding holding a lambda keeps that lambda's inferred return (D-461) only while it
-    /// holds nothing else: a function with a declared return assigned to it ends the
-    /// exception, so a later read of the binding is compared as the declared type the value
-    /// has, as the same value assigned directly would be. The symbol's descriptor is
-    /// replaced, not edited, as other bindings may share it. A value with no tracked shape
-    /// changes nothing, as the direct assignment of such a value is not compared either, and
-    /// neither does an assignment to a <c>const</c>, a <c>readonly</c> or a <c>for...in</c>
-    /// variable, which is refused and leaves the binding holding what it held. The checker
-    /// walks in source order and keeps no flow, so a read it has already passed is
-    /// unaffected, which D-461 records.
-    /// </summary>
-    private void RecordAssignedFunctionProvenance(Symbol symbol, Expression value) {
-        if (symbol.DeclarationNode is ConstDecl or ReadonlyDecl or ForInStmt) return;
-        if (symbol.FunctionDescriptor is not { } held) return;
-        if (InitialiserDescriptor(value) is not { } assigned) return;
-        symbol.FunctionDescriptor = held.AfterAssigning(assigned);
-    }
-
-    /// <summary>
-    /// The store twin of <see cref="RecordAssignedFunctionProvenance"/> (D-463): a function
-    /// stored into an element of an array of functions, or a value of a map of functions,
-    /// whether by an index assignment, <c>append</c>, <c>insert</c> or <c>set</c>, ends the
-    /// inferred return of the shape the collection records as an assignment ends a binding's,
-    /// by <see cref="FunctionTypeDescriptor.AfterAssigning"/>. <paramref name="collection"/> is
-    /// the array or map the value goes into. The descriptor is replaced, never edited, and only
-    /// on the binding the store goes through, so an alias taken before it keeps what it read
-    /// (R-96). Callers make no call for a store refused for its value, its <c>insert</c>
-    /// index or its <c>set</c> key, or made through an index that is itself an error; a
-    /// <c>readonly</c> root, whose store
-    /// E0204 refuses, a collection reached other than by index from a binding, a collection
-    /// with no tracked function shape and a value with no tracked shape change nothing.
-    /// </summary>
-    private void RecordStoredFunctionProvenance(Expression collection, Expression value) {
-        if (InitialiserDescriptor(value) is not { } stored) return;
-        if (ArrayDescriptorOf(collection) is { ElementFunctionDescriptor: { } held } array) {
-            ReplaceArrayDescriptor(collection, new ArrayTypeDescriptor(
-                array.ElementKind, array.ElementNamedTypeName, array.ElementArrayDescriptor, held.AfterAssigning(stored)));
-        } else if (MapDescriptorOf(collection) is { ValueFunctionDescriptor: { } heldValue } map) {
-            ReplaceMapDescriptor(collection, new MapTypeDescriptor(
-                map.ValueKind, map.ValueNamedTypeName, map.ValueArrayDescriptor, heldValue.AfterAssigning(stored)));
-        }
-    }
-
-    /// <summary>
-    /// Puts <paramref name="updated"/> where <see cref="ArrayDescriptorOf"/> reads
-    /// <paramref name="collection"/>'s descriptor from: the binding's own, or the element or
-    /// value descriptor of the array or map it indexes, rebuilt outwards to the binding.
-    /// </summary>
-    private void ReplaceArrayDescriptor(Expression collection, ArrayTypeDescriptor updated) {
-        switch (collection) {
-            case GroupingExpr grouping:
-                ReplaceArrayDescriptor(grouping.Inner, updated);
-                break;
-            case IdentifierExpr id when StoreRootSymbol(id) is { } symbol:
-                symbol.ArrayDescriptor = updated;
-                break;
-            case IndexExpr index when ArrayDescriptorOf(index.Target) is { } outer:
-                ReplaceArrayDescriptor(index.Target, new ArrayTypeDescriptor(
-                    outer.ElementKind, outer.ElementNamedTypeName, updated, outer.ElementFunctionDescriptor));
-                break;
-            case IndexExpr index when MapDescriptorOf(index.Target) is { } outerMap:
-                ReplaceMapDescriptor(index.Target, new MapTypeDescriptor(
-                    outerMap.ValueKind, outerMap.ValueNamedTypeName, updated, outerMap.ValueFunctionDescriptor));
-                break;
-        }
-    }
-
-    /// <summary>
-    /// Puts <paramref name="updated"/> where <see cref="MapDescriptorOf"/> reads
-    /// <paramref name="collection"/>'s descriptor from. A map is never an array's element, so
-    /// only a binding, through any grouping, holds one.
-    /// </summary>
-    private void ReplaceMapDescriptor(Expression collection, MapTypeDescriptor updated) {
-        switch (collection) {
-            case GroupingExpr grouping:
-                ReplaceMapDescriptor(grouping.Inner, updated);
-                break;
-            case IdentifierExpr id when StoreRootSymbol(id) is { } symbol:
-                symbol.MapDescriptor = updated;
-                break;
-        }
-    }
-
-    /// <summary>
-    /// The binding a store into a collection goes through, or <see langword="null"/> for a
-    /// <c>readonly</c> one, whose store is refused (E0204) and changes nothing. A <c>const</c>
-    /// holds no array or map (D-289), so it needs no arm.
-    /// </summary>
-    private Symbol? StoreRootSymbol(IdentifierExpr id) =>
-        LookupSymbol(id.Name) is { DeclarationNode: not ReadonlyDecl } symbol ? symbol : null;
 
     /// <summary>
     /// Whether <paramref name="value"/> may be assigned to <paramref name="symbol"/>, a
@@ -391,7 +298,7 @@ public sealed partial class TypeChecker {
     private bool IsAssignableToFunctionShape(
             GrobType valueType, Expression value, GrobType targetType, FunctionTypeDescriptor? targetDescriptor) =>
         targetDescriptor is not null
-            ? TypesAreAssignable(valueType, targetType, InitialiserDescriptor(value), targetDescriptor)
+            ? TypesAreAssignable(valueType, targetType, DescriptorAtSite(value, targetDescriptor), targetDescriptor)
             : TypesAreAssignable(valueType, targetType);
 
     /// <summary>
@@ -404,7 +311,7 @@ public sealed partial class TypeChecker {
     /// </summary>
     private bool IsAssignableToElementShape(
             GrobType valueType, Expression value, GrobType elementKind, FunctionTypeDescriptor? elementShape) =>
-        elementShape is not null && InitialiserDescriptor(value) is { } valueShape
+        elementShape is not null && DescriptorAtSite(value, elementShape) is { } valueShape
             ? TypesAreAssignable(valueType, elementKind, valueShape, elementShape)
             : TypesAreAssignable(valueType, elementKind);
 
@@ -731,12 +638,6 @@ public sealed partial class TypeChecker {
             EmitError(ErrorCatalog.E0001,
                 $"Cannot assign value of type '{TypeName(valueType)}' to array element of type '{TypeName(elementType)}'.",
                 node.Value.Range);
-            // A refused value is not stored, so the collection keeps what it held.
-            return GrobType.Unknown;
-        }
-        // An index that is itself an error refuses the store too, with no second diagnostic.
-        if (!_erroneousIndexes.Contains(indexTarget)) {
-            RecordStoredFunctionProvenance(indexTarget.Target, node.Value);
         }
         return GrobType.Unknown;
     }

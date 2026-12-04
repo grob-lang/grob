@@ -393,26 +393,171 @@ public sealed class TypeCheckerFunctionTypeInvarianceTests {
             """);
 
     // -----------------------------------------------------------------------
-    // Provenance of an inferred return follows what a binding holds (D-461)
+    // A lambda written at a typed site takes that site's return (D-465)
     // -----------------------------------------------------------------------
 
     [Fact]
-    public void Binding_OriginalLambdaToFloatReturn_KeepsInferredReturnAndIsAccepted() =>
+    public void Binding_LambdaLiteralGivingIntToFloatReturn_IsAcceptedAsThatType() =>
         AssertNoErrors("""
-            k := () => 1
+            k: fn(): float := () => 1
             h: fn(): float := k
             """);
 
     [Fact]
-    public void Binding_ReassignedWithAnotherLambda_KeepsInferredReturnAndIsAccepted() =>
+    public void Assignment_LambdaLiteralGivingIntToFloatReturnBinding_IsAccepted() =>
         AssertNoErrors("""
+            k: fn(): float := () => 1.5
+            k = () => 1
+            """);
+
+    [Fact]
+    public void Argument_LambdaLiteralGivingIntToFloatReturnParameter_IsAccepted() =>
+        AssertNoErrors("""
+            fn take(f: fn(): float): void { }
+            take(() => 1)
+            """);
+
+    [Fact]
+    public void Argument_LambdaLiteralGivingIntToAFunctionValuesFloatReturnParameter_IsAccepted() =>
+        AssertNoErrors("""
+            g: fn(fn(): float): void := (f) => { }
+            g(() => 1)
+            """);
+
+    [Fact]
+    public void StructField_LambdaLiteralGivingIntToFloatReturn_IsAcceptedInConstructionAndAssignment() =>
+        AssertNoErrors("""
+            type H {
+                f: fn(): float
+            }
+            s := H { f: () => 1 }
+            s.f = () => 2
+            """);
+
+    [Fact]
+    public void Return_LambdaLiteralGivingIntToFloatReturn_IsAccepted() =>
+        AssertNoErrors("""
+            fn mk(): fn(): float { return () => 1 }
+            """);
+
+    [Fact]
+    public void ParameterDefault_LambdaLiteralGivingIntToFloatReturn_IsAccepted() =>
+        AssertNoErrors("""
+            fn f(g: fn(): float = () => 1): void { }
+            f()
+            """);
+
+    [Fact]
+    public void ArrayLiteral_LambdaElementsUnderAFloatReturnAnnotation_AreAcceptedAsThatType() =>
+        AssertNoErrors("""
+            xs: (fn(): float)[] := [() => 1, () => 2]
+            h: fn(): float := xs[0]
+            """);
+
+    [Fact]
+    public void ArrayElement_LambdaLiteralStoredIntoAFloatReturnArray_IsAccepted() =>
+        AssertNoErrors("""
+            xs: (fn(): float)[] := [() => 1.5]
+            xs[0] = () => 1
+            xs.append(() => 2)
+            xs.insert(0, () => 3)
+            """);
+
+    [Fact]
+    public void Binding_NestedLambdaLiteralGivingIntToNestedFloatReturn_IsAccepted() =>
+        AssertNoErrors("""
+            k: fn(): fn(): float := () => () => 1
+            h: fn(): float := k()
+            """);
+
+    // Each result is checked against the returned function type on its own, so two lambda
+    // results of different returns both take fn(): float where their shapes do not combine.
+    [Fact]
+    public void Binding_BlockLambdaReturningTwoLambdasToNestedFloatReturn_IsAccepted() =>
+        AssertNoErrors("""
+            g: fn(): fn(): float := () => {
+                if (true) {
+                    return () => 1
+                }
+                return () => 2.5
+            }
+            """);
+
+    [Fact]
+    public void Binding_LambdaResultOfTheDeclaredNestedType_IsAccepted() =>
+        AssertNoErrors("""
+            fn id(f: fn(): float): fn(): float { return f }
+            g: fn(): fn(): float := () => id(() => 1)
+            """);
+
+    [Fact]
+    public void Binding_LambdaResultOfAnotherDeclaredNestedType_IsE0001() =>
+        AssertSingleError("""
+            fn id(f: fn(): int): fn(): int { return f }
+            g: fn(): fn(): float := () => id(() => 1)
+            """, "E0001", 2, 25);
+
+    [Fact]
+    public void Binding_LambdaResultNilForANullableNestedReturn_IsAccepted() =>
+        AssertNoErrors("""
+            g: fn(): (fn(): float)? := () => nil
+            """);
+
+    [Fact]
+    public void Binding_LambdaResultOfUnknownTypeForANestedReturn_IsAccepted() =>
+        AssertNoErrors("""
+            g: fn(int): fn(): float := (x) => x
+            """);
+
+    [Fact]
+    public void Binding_LambdaResultNotAFunctionForANestedReturn_IsE0001() =>
+        AssertSingleError("""
+            g: fn(): fn(): float := () => 1
+            """, "E0001", 1, 25);
+
+    [Fact]
+    public void Binding_BlockLambdaReturningIntToFloatReturn_IsAccepted() =>
+        AssertNoErrors("""
+            k: fn(): float := () => {
+                return 1
+            }
+            """);
+
+    [Fact]
+    public void Binding_LambdaLiteralGivingIntToNullableFloatReturn_IsE0001() =>
+        AssertSingleError("""
+            k: fn(): float? := () => 1
+            """, "E0001", 1, 20);
+
+    // -----------------------------------------------------------------------
+    // A lambda with no typed context has the return its body gives, compared
+    // invariantly as a declared function's is (D-465)
+    // -----------------------------------------------------------------------
+
+    [Fact]
+    public void Binding_ContextFreeLambdaToFloatReturn_IsE0001() =>
+        AssertSingleError("""
+            k := () => 1
+            h: fn(): float := k
+            """, "E0001", 2, 19);
+
+    [Fact]
+    public void Binding_ContextFreeLambdaReturningNilToNullableReturn_IsE0001() =>
+        AssertSingleError("""
+            g := () => nil
+            h: fn(): int? := g
+            """, "E0001", 2, 18);
+
+    [Fact]
+    public void Binding_ReassignedWithAnotherLambda_IsRefusedForAFloatReturn() =>
+        AssertSingleError("""
             k := () => 1
             k = () => 2
             h: fn(): float := k
-            """);
+            """, "E0001", 3, 19);
 
     [Fact]
-    public void Binding_ReassignedWithDeclaredReturnFunction_LosesInferredReturn() =>
+    public void Binding_ReassignedWithDeclaredReturnFunction_IsRefusedForAFloatReturn() =>
         AssertSingleError("""
             fn id(f: fn(): int): fn(): int { return f }
             k := () => 1
@@ -421,7 +566,7 @@ public sealed class TypeCheckerFunctionTypeInvarianceTests {
             """, "E0001", 4, 19);
 
     [Fact]
-    public void Binding_DeclaredReturnThenAnotherLambda_StaysDeclared() =>
+    public void Binding_DeclaredReturnThenAnotherLambda_IsRefusedForAFloatReturn() =>
         AssertSingleError("""
             fn id(f: fn(): int): fn(): int { return f }
             k := () => 1
@@ -431,17 +576,17 @@ public sealed class TypeCheckerFunctionTypeInvarianceTests {
             """, "E0001", 5, 19);
 
     [Fact]
-    public void Binding_ReassignedWithDeclaredReturnFunction_LeavesAnAliasTakenBeforeIt() =>
-        AssertNoErrors("""
+    public void Binding_AliasTakenBeforeAReassignment_IsRefusedForAFloatReturn() =>
+        AssertSingleError("""
             fn id(f: fn(): int): fn(): int { return f }
             k := () => 1
             j := k
             k = id(() => 2)
             h: fn(): float := j
-            """);
+            """, "E0001", 5, 19);
 
     [Fact]
-    public void Binding_ReassignedWithTernaryOfLambdaAndDeclaredReturn_LosesInferredReturn() =>
+    public void Binding_ReassignedWithTernaryOfLambdaAndDeclaredReturn_IsRefusedForAFloatReturn() =>
         AssertSingleError("""
             fn id(f: fn(): int): fn(): int { return f }
             c := true
@@ -451,7 +596,7 @@ public sealed class TypeCheckerFunctionTypeInvarianceTests {
             """, "E0001", 5, 19);
 
     [Fact]
-    public void Binding_ReassignedWithDeclaredReturnFunction_LosesInferredReturnForAnArgumentToo() =>
+    public void Binding_ReassignedWithDeclaredReturnFunction_IsRefusedForAFloatParameter() =>
         AssertSingleError("""
             fn id(f: fn(): int): fn(): int { return f }
             fn take(f: fn(): float): void { }
@@ -461,16 +606,16 @@ public sealed class TypeCheckerFunctionTypeInvarianceTests {
             """, "E0004", 5, 6);
 
     [Fact]
-    public void Binding_RefusedAssignment_KeepsInferredReturnAndAddsNoSecondError() =>
+    public void Binding_RefusedAssignment_AddsNoSecondError() =>
         AssertSingleError("""
             fn id(f: fn(): string): fn(): string { return f }
             k := () => 1
             k = id(() => "s")
-            h: fn(): float := k
+            h: fn(): int := k
             """, "E0001", 3, 5);
 
     [Fact]
-    public void Binding_ReassignedWithLambdaReturningADeclaredFunction_LosesInferredReturnOneLevelDown() =>
+    public void Binding_ReassignedWithLambdaReturningADeclaredFunction_IsRefusedOneLevelDown() =>
         AssertSingleError("""
             fn make(): fn(): int { return () => 2 }
             k := () => () => 1
@@ -479,32 +624,32 @@ public sealed class TypeCheckerFunctionTypeInvarianceTests {
             """, "E0001", 4, 25);
 
     [Fact]
-    public void Binding_ReassignedWithLambdaOfUntrackedReturn_KeepsNestedInferredReturn() =>
-        AssertNoErrors("""
+    public void Binding_ReassignedWithLambdaOfUntrackedReturn_IsRefusedForANestedFloatReturn() =>
+        AssertSingleError("""
             k := (a) => () => 1
             k = (x) => x
             h: fn(int): fn(): float := k
-            """);
+            """, "E0001", 3, 28);
 
     [Fact]
-    public void ReadonlyBinding_RefusedReassignment_KeepsInferredReturnAndAddsNoSecondError() =>
+    public void ReadonlyBinding_RefusedReassignment_AddsNoSecondError() =>
         AssertSingleError("""
             fn id(f: fn(): int): fn(): int { return f }
             readonly k := () => 1
             k = id(() => 2)
-            h: fn(): float := k
+            h: fn(): int := k
             """, "E0202", 3, 1);
 
     [Fact]
-    public void Binding_NestedLambdaToNestedFloatReturn_KeepsInferredReturnAndIsAccepted() =>
-        AssertNoErrors("""
+    public void Binding_NestedLambdaToNestedFloatReturn_IsE0001() =>
+        AssertSingleError("""
             k := () => () => 1
             k = () => () => 2
             h: fn(): fn(): float := k
-            """);
+            """, "E0001", 3, 25);
 
     [Fact]
-    public void Binding_ReassignedWithNestedDeclaredReturn_LosesInferredReturnAtEveryLevel() =>
+    public void Binding_ReassignedWithNestedDeclaredReturn_IsRefusedAtEveryLevel() =>
         AssertSingleError("""
             fn id(f: fn(): fn(): int): fn(): fn(): int { return f }
             k := () => () => 1
@@ -513,17 +658,17 @@ public sealed class TypeCheckerFunctionTypeInvarianceTests {
             """, "E0001", 4, 25);
 
     [Fact]
-    public void Binding_ReassignedWithNestedDeclaredReturn_LeavesANestedAliasTakenBeforeIt() =>
-        AssertNoErrors("""
+    public void Binding_NestedAliasTakenBeforeAReassignment_IsRefusedForANestedFloatReturn() =>
+        AssertSingleError("""
             fn id(f: fn(): fn(): int): fn(): fn(): int { return f }
             k := () => () => 1
             j := k
             k = id(() => () => 2)
             h: fn(): fn(): float := j
-            """);
+            """, "E0001", 5, 25);
 
     [Fact]
-    public void Binding_TernaryOfNestedLambdasReassignedWithNestedDeclaredReturn_LosesInferredReturnAtEveryLevel() =>
+    public void Binding_TernaryOfNestedLambdasReassignedWithNestedDeclaredReturn_IsRefusedAtEveryLevel() =>
         AssertSingleError("""
             fn id(f: fn(): fn(): int): fn(): fn(): int { return f }
             c := true
@@ -533,7 +678,7 @@ public sealed class TypeCheckerFunctionTypeInvarianceTests {
             """, "E0001", 5, 25);
 
     [Fact]
-    public void Binding_CombinedShapeWithAReturnBound_LosesInferredReturnAtEveryLevel() =>
+    public void Binding_CombinedShapeWithAReturnBoundReassignedWithADeclaredReturn_IsRefusedAtEveryLevel() =>
         AssertSingleError("""
             fn id(f: fn(int): fn(): int): fn(int): fn(): int { return f }
             c := true
@@ -543,20 +688,19 @@ public sealed class TypeCheckerFunctionTypeInvarianceTests {
             """, "E0001", 5, 28);
 
     [Fact]
-    public void Binding_CombinedShapeWithAReturnBound_KeepsInferredReturnWhileOnlyLambdasAreAssigned() =>
-        AssertNoErrors("""
+    public void Binding_CombinedShapeWithAReturnBound_IsRefusedForANestedFloatReturn() =>
+        AssertSingleError("""
             c := true
             k := c ? (x) => x : (y) => () => 1
             k = (z) => () => 2
             h: fn(int): fn(): float := k
-            """);
+            """, "E0001", 4, 28);
 
-    // D-461 records this limit, which R-96 retires: the checker keeps no flow and walks in
-    // source order, so a reassignment in a function body it reaches after a read is not seen
-    // at that read. 'use' reads k before 'reset' is reached, so k is still the lambda there.
+    // D-461's source-order limit went with the provenance (D-465): the read in 'use' is
+    // refused whatever a function body the checker reaches later assigns to k.
     [Fact]
-    public void Binding_ReassignedInALaterFunctionBody_IsNotSeenAtAnEarlierRead() =>
-        AssertNoErrors("""
+    public void Binding_ReadInAnEarlierFunctionBody_IsRefusedForAFloatReturn() =>
+        AssertSingleError("""
             fn id(f: fn(): int): fn(): int { return f }
             k := () => 1
             fn use(): void {
@@ -565,7 +709,7 @@ public sealed class TypeCheckerFunctionTypeInvarianceTests {
             fn reset(): void {
                 k = id(() => 2)
             }
-            """);
+            """, "E0001", 4, 23);
 
     [Fact]
     public void StructField_AssignedALambda_IsADeclaredTypeAndRefusedForAFloatReturn() =>
@@ -578,21 +722,73 @@ public sealed class TypeCheckerFunctionTypeInvarianceTests {
             h: fn(): float := s.f
             """, "E0001", 6, 19);
 
-    // An element carries its shape since D-463 and keeps an inferred lambda's result, so
-    // the read is accepted as the binding k := () => 1 is: R-96's known gap, not a fix.
     [Fact]
-    public void ArrayElement_HoldingALambda_KeepsInferredReturnAndIsAccepted() =>
-        AssertNoErrors("""
+    public void ArrayElement_HoldingAContextFreeLambda_IsRefusedForAFloatReturn() =>
+        AssertSingleError("""
             fs := [() => 1]
             h: fn(): float := fs[0]
-            """);
+            """, "E0001", 2, 19);
 
     // -----------------------------------------------------------------------
-    // A store into an element or a map value follows the same rule (D-463)
+    // An array's element type is invariant when lambdas give it (D-351, D-465)
     // -----------------------------------------------------------------------
 
     [Fact]
-    public void ArrayElement_StoredADeclaredReturnFunction_LosesInferredReturn() =>
+    public void ArrayAlias_OfContextFreeLambdasToFloatReturnElements_IsE0001() =>
+        AssertSingleError("""
+            xs := [() => 1]
+            ys: (fn(): float)[] := xs
+            """, "E0001", 2, 24);
+
+    [Fact]
+    public void ArrayAlias_OfContextFreeLambdasToNullableReturnElements_IsE0001() =>
+        AssertSingleError("""
+            xs := [() => 1]
+            ys: (fn(): int?)[] := xs
+            """, "E0001", 2, 23);
+
+    [Fact]
+    public void ArrayElement_WholeArrayReassignedWithADeclaredReturn_IsRefusedForAFloatReturn() =>
+        AssertSingleError("""
+            fn id(f: fn(): int): fn(): int { return f }
+            fs := [() => 1]
+            fs = [id(() => 2)]
+            h: fn(): float := fs[0]
+            """, "E0001", 4, 19);
+
+    [Fact]
+    public void ArrayElement_ReadFromALambdasArrayResult_IsRefusedForAFloatReturn() =>
+        AssertSingleError("""
+            fn id(f: fn(): int): fn(): int { return f }
+            fn mk(f: fn(): (fn(): int)[]): fn(): (fn(): int)[] { return f }
+            k := () => [() => 1]
+            k = mk(() => [id(() => 2)])
+            h: fn(): float := k()[0]
+            """, "E0001", 5, 19);
+
+    [Fact]
+    public void Binding_TernaryWithTheDeclaredReturnFirst_IsRefusedForAFloatReturn() =>
+        AssertSingleError("""
+            fn id(f: fn(): int): fn(): int { return f }
+            c := true
+            k := c ? id(() => 2) : () => 1
+            h: fn(): float := k
+            """, "E0001", 4, 19);
+
+    [Fact]
+    public void ArrayElement_StoredANativeHeldAsAValue_IsRefusedForAFloatReturn() =>
+        AssertSingleError("""
+            fs := [(x) => 1]
+            fs[0] = math.sqrt
+            h: fn(float): float := fs[0]
+            """, "E0001", 3, 24);
+
+    // -----------------------------------------------------------------------
+    // A store into an element or a map value is compared the same way (D-465)
+    // -----------------------------------------------------------------------
+
+    [Fact]
+    public void ArrayElement_StoredADeclaredReturnFunction_IsRefusedForAFloatReturn() =>
         AssertSingleError("""
             fn id(f: fn(): int): fn(): int { return f }
             fs := [() => 1]
@@ -601,15 +797,15 @@ public sealed class TypeCheckerFunctionTypeInvarianceTests {
             """, "E0001", 4, 19);
 
     [Fact]
-    public void ArrayElement_StoredAnotherLambda_KeepsInferredReturnAndIsAccepted() =>
-        AssertNoErrors("""
+    public void ArrayElement_StoredAnotherLambda_IsRefusedForAFloatReturn() =>
+        AssertSingleError("""
             fs := [() => 1]
             fs[0] = () => 2
             h: fn(): float := fs[0]
-            """);
+            """, "E0001", 3, 19);
 
     [Fact]
-    public void ArrayElement_DeclaredReturnThenAnotherLambda_StaysDeclared() =>
+    public void ArrayElement_DeclaredReturnThenAnotherLambda_IsRefusedForAFloatReturn() =>
         AssertSingleError("""
             fn id(f: fn(): int): fn(): int { return f }
             fs := [() => 1]
@@ -619,7 +815,7 @@ public sealed class TypeCheckerFunctionTypeInvarianceTests {
             """, "E0001", 5, 19);
 
     [Fact]
-    public void ArrayElement_StoredThroughAGrouping_LosesInferredReturn() =>
+    public void ArrayElement_StoredThroughAGrouping_IsRefusedForAFloatReturn() =>
         AssertSingleError("""
             fn id(f: fn(): int): fn(): int { return f }
             fs := [() => 1]
@@ -628,7 +824,7 @@ public sealed class TypeCheckerFunctionTypeInvarianceTests {
             """, "E0001", 4, 19);
 
     [Fact]
-    public void ArrayElement_AppendedADeclaredReturnFunction_LosesInferredReturn() =>
+    public void ArrayElement_AppendedADeclaredReturnFunction_IsRefusedForAFloatReturn() =>
         AssertSingleError("""
             fn id(f: fn(): int): fn(): int { return f }
             fs := [() => 1]
@@ -637,7 +833,7 @@ public sealed class TypeCheckerFunctionTypeInvarianceTests {
             """, "E0001", 4, 19);
 
     [Fact]
-    public void ArrayElement_InsertedADeclaredReturnFunction_LosesInferredReturn() =>
+    public void ArrayElement_InsertedADeclaredReturnFunction_IsRefusedForAFloatReturn() =>
         AssertSingleError("""
             fn id(f: fn(): int): fn(): int { return f }
             fs := [() => 1]
@@ -646,15 +842,15 @@ public sealed class TypeCheckerFunctionTypeInvarianceTests {
             """, "E0001", 4, 19);
 
     [Fact]
-    public void ArrayElement_AppendedAnotherLambda_KeepsInferredReturnAndIsAccepted() =>
-        AssertNoErrors("""
+    public void ArrayElement_AppendedAnotherLambda_IsRefusedForAFloatReturn() =>
+        AssertSingleError("""
             fs := [() => 1]
             fs.append(() => 2)
             h: fn(): float := fs[0]
-            """);
+            """, "E0001", 3, 19);
 
     [Fact]
-    public void ArrayElement_StoredANestedArraysElement_LosesInferredReturnAtThatDepth() =>
+    public void ArrayElement_StoredANestedArraysElement_IsRefusedAtThatDepth() =>
         AssertSingleError("""
             fn id(f: fn(): int): fn(): int { return f }
             fss := [[() => 1]]
@@ -663,58 +859,59 @@ public sealed class TypeCheckerFunctionTypeInvarianceTests {
             """, "E0001", 4, 19);
 
     [Fact]
-    public void ArrayElement_RefusedStore_KeepsInferredReturnAndAddsNoSecondError() =>
+    public void ArrayElement_RefusedStore_AddsNoSecondError() =>
         AssertSingleError("""
             fn id(f: fn(): string): fn(): string { return f }
             fs := [() => 1]
             fs[0] = id(() => "s")
-            h: fn(): float := fs[0]
+            h: fn(): int := fs[0]
             """, "E0001", 3, 9);
 
     [Fact]
-    public void ArrayElement_RefusedAppend_KeepsInferredReturnAndAddsNoSecondError() =>
+    public void ArrayElement_RefusedAppend_AddsNoSecondError() =>
         AssertSingleError("""
             fn id(f: fn(): string): fn(): string { return f }
             fs := [() => 1]
             fs.append(id(() => "s"))
-            h: fn(): float := fs[0]
+            h: fn(): int := fs[0]
             """, "E0004", 3, 11);
 
     // A store refused for its index, not its value, is refused all the same: the array
     // keeps what it held, so the later read adds no dependent error.
     [Fact]
-    public void ArrayElement_InsertRefusedForItsIndex_KeepsInferredReturnAndAddsNoSecondError() =>
+    public void ArrayElement_InsertRefusedForItsIndex_AddsNoSecondError() =>
         AssertSingleError("""
             fn id(f: fn(): int): fn(): int { return f }
             fs := [() => 1]
             fs.insert("bad", id(() => 2))
-            h: fn(): float := fs[0]
+            h: fn(): int := fs[0]
             """, "E0004", 3, 11);
 
     // An index that is itself an error was refused where it was written: the store is
     // refused with no second index error, so the array keeps what it held.
     [Fact]
-    public void ArrayElement_InsertAtAnUndefinedIndex_KeepsInferredReturnAndAddsNoSecondError() =>
+    public void ArrayElement_InsertAtAnUndefinedIndex_AddsNoSecondError() =>
         AssertSingleError("""
             fn id(f: fn(): int): fn(): int { return f }
             fs := [() => 1]
             fs.insert(missing, id(() => 2))
-            h: fn(): float := fs[0]
+            h: fn(): int := fs[0]
             """, "E1001", 3, 11);
 
     // An index assignment through an index that is itself an error is refused the same way.
     [Fact]
-    public void ArrayElement_IndexAssignmentAtAnUndefinedIndex_KeepsInferredReturnAndAddsNoSecondError() =>
+    public void ArrayElement_IndexAssignmentAtAnUndefinedIndex_AddsNoSecondError() =>
         AssertSingleError("""
             fn id(f: fn(): int): fn(): int { return f }
             fs := [() => 1]
             fs[missing] = id(() => 2)
-            h: fn(): float := fs[0]
+            h: fn(): int := fs[0]
             """, "E1001", 3, 4);
 
-    // An index of unknown type could be an int, so the store is accepted and recorded.
+    // An index of unknown type could be an int, so the store is accepted, and the read is
+    // refused for the element's own return.
     [Fact]
-    public void ArrayElement_InsertAtAnUnknownIndex_EndsTheInferredReturn() =>
+    public void ArrayElement_InsertAtAnUnknownIndex_IsAccepted() =>
         AssertSingleError("""
             fn id(f: fn(): int): fn(): int { return f }
             mk := (i) => {
@@ -768,31 +965,31 @@ public sealed class TypeCheckerFunctionTypeInvarianceTests {
     }
 
     [Fact]
-    public void ReadonlyArrayElement_RefusedStore_KeepsInferredReturnAndAddsNoSecondError() =>
+    public void ReadonlyArrayElement_RefusedStore_AddsNoSecondError() =>
         AssertSingleError("""
             fn id(f: fn(): int): fn(): int { return f }
             readonly fs := [() => 1]
             fs[0] = id(() => 2)
-            h: fn(): float := fs[0]
+            h: fn(): int := fs[0]
             """, "E0204", 3, 1);
 
     [Fact]
-    public void ArrayElement_StoredADeclaredReturnFunction_LeavesAnAliasTakenBeforeIt() =>
-        AssertNoErrors("""
+    public void ArrayElement_AliasTakenBeforeAStore_IsRefusedForAFloatReturn() =>
+        AssertSingleError("""
             fn id(f: fn(): int): fn(): int { return f }
             fs := [() => 1]
             ys := fs
             fs[0] = id(() => 2)
             h: fn(): float := ys[0]
-            """);
+            """, "E0001", 5, 19);
 
     [Fact]
-    public void ArrayElement_StoredAValueWithNoTrackedShape_ChangesNothing() =>
-        AssertNoErrors("""
+    public void ArrayElement_StoredAValueWithNoTrackedShape_IsRefusedForAFloatReturn() =>
+        AssertSingleError("""
             fs := [() => 1]
             fs[0] = fs[0]
             h: fn(): float := fs[0]
-            """);
+            """, "E0001", 3, 19);
 
     [Fact]
     public void ArrayElement_StoredIntoAnArrayWithNoTrackedShape_ChangesNothing() =>

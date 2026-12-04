@@ -113,7 +113,7 @@ public sealed partial class TypeChecker {
             (ArrayTypeDescriptor? Array, MapTypeDescriptor? Map) paramCollection, GrobType defaultType, Expression defaultValue) {
         bool isFunctionParam = paramType == GrobType.Function || paramType == GrobType.NullableFunction;
         bool compatible = isFunctionParam
-            ? TypesAreAssignable(defaultType, paramType, ExpressionDescriptor(defaultValue), paramDesc)
+            ? TypesAreAssignable(defaultType, paramType, DescriptorAtSite(defaultValue, paramDesc), paramDesc)
             : TypesAreAssignable(defaultType, paramType);
         if (compatible && !CollectionIdentityAssignable(paramType, paramCollection.Array, paramCollection.Map, defaultValue)) {
             compatible = false;
@@ -359,7 +359,7 @@ public sealed partial class TypeChecker {
     private bool IsFieldValueCompatible(ResolvedFieldInfo fieldInfo, GrobType valueType, Expression valueExpr) {
         bool isFunctionField = fieldInfo.Kind == GrobType.Function || fieldInfo.Kind == GrobType.NullableFunction;
         bool compatible = isFunctionField
-            ? TypesAreAssignable(valueType, fieldInfo.Kind, ExpressionDescriptor(valueExpr), fieldInfo.FunctionDescriptor)
+            ? TypesAreAssignable(valueType, fieldInfo.Kind, DescriptorAtSite(valueExpr, fieldInfo.FunctionDescriptor), fieldInfo.FunctionDescriptor)
             : TypesAreAssignable(valueType, fieldInfo.Kind);
         if (compatible && !CollectionIdentityAssignable(fieldInfo.Kind, fieldInfo.ArrayDescriptor, fieldInfo.MapDescriptor, valueExpr)) {
             compatible = false;

@@ -164,8 +164,17 @@ public sealed partial class TypeChecker : AstVisitor<GrobType> {
     /// <summary>
     /// One value a block lambda can return: its kind, for a function value whose shape is
     /// tracked that shape, and for a struct, array or map value its identity (D-463).
+    /// <see cref="Value"/> is the expression that gives it, <see langword="null"/> for a bare
+    /// <c>return</c> and a block that can end without a value.
     /// </summary>
-    private readonly record struct LambdaReturn(GrobType Kind, FunctionTypeDescriptor? Descriptor, PositionIdentity? Identity = null);
+    private readonly record struct LambdaReturn(
+        GrobType Kind, FunctionTypeDescriptor? Descriptor, PositionIdentity? Identity = null, Expression? Value = null);
+
+    // D-465: each lambda's results, its expression body or every value its block can return,
+    // read while its parameters were in scope, so a site typed with a function type can take
+    // the lambda as that type after the lambda's own scope has closed (TryAdoptLambda).
+    private readonly Dictionary<LambdaExpr, List<LambdaReturn>> _lambdaResults =
+        new(ReferenceEqualityComparer.Instance);
 
     // D-381: print/exit have no runtime representation outside the dedicated Print/Exit
     // opcodes Compiler.Statements.cs emits for the exact bare-statement-call shape. These
@@ -235,12 +244,6 @@ public sealed partial class TypeChecker : AstVisitor<GrobType> {
     // VisitArrayLiteral; read only by ArrayConstraintOf.
     private readonly Dictionary<ArrayLiteralExpr, ArrayTypeDescriptor> _arrayLiteralConstraints =
         new(ReferenceEqualityComparer.Instance);
-
-    // _erroneousIndexes holds each index expression whose index is itself an error, an
-    // undefined name for one, already reported where it was written (D-463). A store through
-    // it is refused, as an insert at such an index is, so it records no provenance.
-    // Populated by VisitIndex; read by VisitIndexAssignmentTarget.
-    private readonly HashSet<IndexExpr> _erroneousIndexes = new(ReferenceEqualityComparer.Instance);
 
     // _mapLiteralDescriptors mirrors _arrayLiteralDescriptors for map<K, V>{ ... } literals
     // (D-376), keyed by reference identity for the same reason. Populated by VisitMapLiteral;
@@ -524,6 +527,14 @@ public sealed partial class TypeChecker : AstVisitor<GrobType> {
         if (annotated == GrobType.Unknown) return (initType, initDescriptor, initArrayDescriptor, initMapDescriptor); // unrecognised — permissive
 
         if (initType == GrobType.Error) return (GrobType.Error, null, null, null); // cascade suppression
+
+        // A lambda or an array literal of lambdas written here takes the annotation's
+        // function type when it fits it (D-465), so both are read again.
+        if (initExpr is not null) {
+            initDescriptor = DescriptorAtSite(initExpr, annotatedDesc);
+            AdoptArrayLiteralTarget(initExpr, annotatedArrayDesc);
+            initArrayDescriptor = ArrayDescriptorOf(initExpr);
+        }
 
         bool compatible = IsBindingValueCompatible(
             (initType, initDescriptor, initArrayDescriptor, initMapDescriptor),
@@ -1008,20 +1019,23 @@ public sealed partial class TypeChecker : AstVisitor<GrobType> {
     /// target, and a value must fit a target's bound, as a binding inferred from a
     /// combined shape holds a reassignment to it.
     /// </summary>
-    private static bool DescriptorsAreAssignable(FunctionTypeDescriptor from, FunctionTypeDescriptor to) {
-        if (from.ParameterTypes.Count != to.ParameterTypes.Count) return false;
+    private static bool DescriptorsAreAssignable(FunctionTypeDescriptor from, FunctionTypeDescriptor to) =>
+        ParametersAssignable(from, to) && PositionAssignable(KnownReturn(from), KnownReturn(to));
 
+    /// <summary>
+    /// Whether two function types have the same arity and each parameter of
+    /// <paramref name="from"/> is the same type as <paramref name="to"/>'s
+    /// (<see cref="PositionAssignable"/>), as <see cref="DescriptorsAreAssignable"/> and a
+    /// lambda taking a site's type (<see cref="TryAdoptLambda"/>, D-465) both require.
+    /// </summary>
+    private static bool ParametersAssignable(FunctionTypeDescriptor from, FunctionTypeDescriptor to) {
+        if (from.ParameterTypes.Count != to.ParameterTypes.Count) return false;
         for (int i = 0; i < from.ParameterTypes.Count; i++) {
             if (!PositionAssignable(ParameterPosition(from, i), ParameterPosition(to, i))) {
                 return false;
             }
         }
-
-        ShapePosition fromReturn = KnownReturn(from);
-        ShapePosition toReturn = KnownReturn(to);
-        return from.ReturnIsInferred
-            ? InferredReturnAssignable(fromReturn, toReturn)
-            : PositionAssignable(fromReturn, toReturn);
+        return true;
     }
 
     /// <summary>
@@ -1036,15 +1050,16 @@ public sealed partial class TypeChecker : AstVisitor<GrobType> {
             descriptor.ParameterIdentityAt(index) ?? PositionIdentity.None);
 
     /// <summary>
-    /// A return read from a lambda's body (<see cref="FunctionTypeDescriptor.ReturnIsInferred"/>)
-    /// is a value the lambda produces, not a declared type, so it is checked as a value
-    /// against the return it is given: <c>int</c> for <c>float</c>, <c>T</c> or <c>nil</c>
-    /// for <c>T?</c> pass, as they do for any value. A function-typed result is compared
-    /// through its nested shapes, and a struct, array or map result by the identity a
-    /// value of it is checked by (<see cref="IdentityAssignableAsValue"/>, D-463). R-96
-    /// owns widening such a result at run time.
+    /// A lambda literal's result, checked once at the site that types it
+    /// (<see cref="LambdaResultsFit"/>, D-465), is a value the lambda produces, so it is
+    /// checked as a value against the return it is given: <c>int</c> for <c>float</c>,
+    /// <c>T</c> or <c>nil</c> for <c>T?</c> pass, as they do for any value. A struct, array
+    /// or map result is checked by the identity a value of it is checked by
+    /// (<see cref="IdentityAssignableAsValue"/>, D-463). A function-typed return with a
+    /// tracked shape is compared result by result instead, so a function result reaching
+    /// here meets a return whose shape is not tracked and is refused.
     /// </summary>
-    private static bool InferredReturnAssignable(ShapePosition from, ShapePosition to) {
+    private static bool ResultAssignableAsValue(ShapePosition from, ShapePosition to) {
         if (from.Type == GrobType.Unknown || to.Type == GrobType.Unknown) return true;
         if (!TypesAreAssignable(from.Type, to.Type)) return false;
         bool fromIsFunction = from.Type == GrobType.Function || from.Type == GrobType.NullableFunction;
@@ -1212,7 +1227,7 @@ public sealed partial class TypeChecker : AstVisitor<GrobType> {
     private bool CollectionIdentityAssignable(
             GrobType targetKind, ArrayTypeDescriptor? targetArray, MapTypeDescriptor? targetMap, Expression value) =>
         targetKind switch {
-            GrobType.Array or GrobType.NullableArray => ArrayElementAssignable(ArrayDescriptorOf(value), targetArray),
+            GrobType.Array or GrobType.NullableArray => ArrayElementAssignableAtSite(value, targetArray),
             GrobType.Map or GrobType.NullableMap => MapValueAssignable(MapDescriptorOf(value), targetMap),
             _ => true,
         };

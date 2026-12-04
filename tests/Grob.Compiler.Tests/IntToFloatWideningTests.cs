@@ -514,6 +514,68 @@ public sealed class IntToFloatWideningTests {
     }
 
     // -----------------------------------------------------------------------
+    // A lambda's result, where the lambda is written at a site typed
+    // fn(...): float (R-96, D-465)
+    // -----------------------------------------------------------------------
+
+    /// <summary>The lambdas compiled into <paramref name="chunk"/>, in emission order.</summary>
+    private static List<BytecodeFunction> Lambdas(Chunk chunk) =>
+        FunctionConstants(chunk).Where(f => f.Name.Length == 0).ToList();
+
+    private static readonly List<OpCode> WidenedLambda =
+        [OpCode.Constant, OpCode.IntToFloat, OpCode.Return, OpCode.Nil, OpCode.Return];
+
+    private static readonly List<OpCode> UnwidenedLambda =
+        [OpCode.Constant, OpCode.Return, OpCode.Nil, OpCode.Return];
+
+    [Theory]
+    [InlineData("k: fn(): float := () => 1", 0)]
+    [InlineData("k: fn(): float := () => {\n    return 1\n}", 0)]
+    [InlineData("k: fn(): float := () => {\n    1\n}", 0)]
+    [InlineData("k: fn(): float := () => 1.5\nk = () => 1", 1)]
+    [InlineData("fn take(f: fn(): float): void { }\ntake(() => 1)", 0)]
+    [InlineData("g: fn(fn(): float): void := (f) => { }\ng(() => 1)", 1)]
+    [InlineData("type H {\n    f: fn(): float\n}\ns := H { f: () => 1 }", 0)]
+    [InlineData("type H {\n    f: fn(): float\n}\ns := H { f: () => 1.5 }\ns.f = () => 2", 1)]
+    [InlineData("fn f(g: fn(): float = () => 1): void { }\nf()", 0)]
+    [InlineData("xs: (fn(): float)[] := [() => 1, () => 2]", 0)]
+    [InlineData("xs: (fn(): float)[] := [() => 1, () => 2]", 1)]
+    [InlineData("xs: (fn(): float)[] := [() => 1.5]\nxs[0] = () => 1", 1)]
+    [InlineData("xs: (fn(): float)[] := [() => 1.5]\nxs.append(() => 1)", 1)]
+    [InlineData("xs: (fn(): float)[] := [() => 1.5]\nxs.insert(0, () => 1)", 1)]
+    public void Lambda_IntResultAtAFloatReturnSite_IsWidenedInItsChunk(string source, int index) =>
+        Assert.Equal(WidenedLambda, Ops(Lambdas(Compile(source))[index].Bytecode));
+
+    // A map of functions has no literal (R-100), so its stores are reached through a parameter.
+    [Theory]
+    [InlineData("fn mk(): fn(): float { return () => 1 }", "mk")]
+    [InlineData("fn use(m: map<string, fn(): float>): void {\n    m.set(\"k\", () => 1)\n}", "use")]
+    [InlineData("fn use(m: map<string, fn(): float>): void {\n    m[\"k\"] = () => 1\n}", "use")]
+    public void Lambda_IntResultAtAFloatReturnSiteInAFunction_IsWidenedInItsChunk(string source, string enclosing) =>
+        Assert.Equal(WidenedLambda, LambdaIn(source, enclosing));
+
+    [Fact]
+    public void Lambda_NestedUnderAFloatReturn_WidensOnlyTheInnerChunk() {
+        BytecodeFunction outer = Lambdas(Compile("k: fn(): fn(): float := () => () => 1")).Single();
+        BytecodeFunction inner = Lambdas(outer.Bytecode).Single();
+
+        Assert.Equal(0, Widenings(Ops(outer.Bytecode)));
+        Assert.Equal(WidenedLambda, Ops(inner.Bytecode));
+    }
+
+    [Theory]
+    [InlineData("k := () => 1")]
+    [InlineData("k: fn(): int? := () => 1")]
+    [InlineData("k: fn(): float := () => 1.5")]
+    [InlineData("fn id(f: fn(): int): fn(): int { return f }\nk: fn(): int := id(() => 1)")]
+    public void Lambda_WithNoFloatReturnSite_IsNotWidened(string source) =>
+        Assert.All(Lambdas(Compile(source)), lambda => Assert.Equal(0, Widenings(Ops(lambda.Bytecode))));
+
+    [Fact]
+    public void Lambda_IntResultWithNoTypedSite_KeepsItsChunk() =>
+        Assert.Equal(UnwidenedLambda, Ops(Lambdas(Compile("k := () => 1")).Single().Bytecode));
+
+    // -----------------------------------------------------------------------
     // What the checker still refuses: nothing here accepts more than it did
     // -----------------------------------------------------------------------
 
