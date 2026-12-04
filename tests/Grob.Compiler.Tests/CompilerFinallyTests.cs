@@ -564,7 +564,7 @@ public sealed class CompilerFinallyTests {
         Assert.Equal(["0: int 1", "1: int 111", "2: int 222", "3: int 111", "4: int 222"], pin.Constants);
         Assert.Equal("2,2,3,3,5,5,6,6,7,7,8,8,9,9,9,3,5,5,6,6,7,7,8,8,9,9,9,10,11,11", pin.Lines);
         Assert.Equal([
-            "2..16 finally 16 base 0 end 27",
+            "2..16 finally 16 base 0 end 27 exits 4..15",
             "6..10 finally 10 base 1 end 14",
             "18..22 finally 22 base 0 end 26",
         ], pin.Regions);
@@ -612,7 +612,7 @@ public sealed class CompilerFinallyTests {
         Assert.Equal(["0: int 111", "1: int 222", "2: int 111", "3: int 222"], pin.Constants);
         Assert.Equal("1,1,1,1,2,2,5,5,6,6,7,7,8,8,9,9,9,3,3,3,5,5,6,6,7,7,8,8,9,9,9,10,1,1,1,11", pin.Lines);
         Assert.Equal([
-            "6..20 finally 20 base 0 end 31",
+            "6..20 finally 20 base 0 end 31 exits 6..17",
             "8..12 finally 12 base 0 end 16",
             "22..26 finally 26 base 0 end 30",
         ], pin.Regions);
@@ -660,7 +660,7 @@ public sealed class CompilerFinallyTests {
         Assert.Equal(["0: int 111", "1: int 222", "2: int 111", "3: int 222"], pin.Constants);
         Assert.Equal("1,1,1,1,2,2,5,5,6,6,7,7,8,8,9,9,9,3,3,3,5,5,6,6,7,7,8,8,9,9,9,10,1,1,1,11", pin.Lines);
         Assert.Equal([
-            "6..20 finally 20 base 0 end 31",
+            "6..20 finally 20 base 0 end 31 exits 6..17",
             "8..12 finally 12 base 0 end 16",
             "22..26 finally 26 base 0 end 30",
         ], pin.Regions);
@@ -672,6 +672,118 @@ public sealed class CompilerFinallyTests {
     /// pool, the line of every byte and every try region.
     /// </summary>
     private sealed record Pinned(string[] Instructions, string[] Constants, string Lines, string[] Regions);
+
+    // -----------------------------------------------------------------------
+    // Exit ranges (R-114, D-472): an early exit leaves each try it crosses where
+    // that try's finally copy begins (for a try with no finally, where the next
+    // copy outward begins) and records the stretch up to its transfer, so a throw
+    // there is not that try's to catch or to run its finally for.
+    // -----------------------------------------------------------------------
+
+    /// <summary>Offset of the first instruction pushing <paramref name="marker"/>.</summary>
+    private static int FirstMarker(Chunk chunk, List<Instr> instrs, long marker) =>
+        FindIntConstant(chunk, instrs, marker)[0].Offset;
+
+    [Fact]
+    public void ExitRanges_ReturnCrossingTwoTrys_EachLeavesWhereItsOwnCopyBegins() {
+        Chunk chunk = CompileSource("""
+            fn f(): int {
+                try {
+                    try { return 1 } finally { a := 111 }
+                } finally { b := 222 }
+            }
+            """);
+
+        Chunk fn = NamedFunctionChunk(chunk, Decode(chunk), "f");
+        List<Instr> instrs = Decode(fn);
+        int returnAt = instrs.First(i => i.Op == OpCode.Return).Offset;
+
+        // Region 0 is the outer try, region 1 the inner: indices follow TryBegin order.
+        Assert.Equal([new TryExitRange(FirstMarker(fn, instrs, 222), returnAt)], fn.GetTryRegion(0).ExitRanges);
+        Assert.Equal([new TryExitRange(FirstMarker(fn, instrs, 111), returnAt)], fn.GetTryRegion(1).ExitRanges);
+    }
+
+    [Fact]
+    public void ExitRanges_ReturnCrossingCatchOnlyTry_LeavesItWhereTheOuterCopyBegins() {
+        Chunk chunk = CompileSource("""
+            fn f(): int {
+                try {
+                    try { return 1 } catch e { c := 333 }
+                } finally { b := 222 }
+            }
+            """);
+
+        Chunk fn = NamedFunctionChunk(chunk, Decode(chunk), "f");
+        List<Instr> instrs = Decode(fn);
+        int returnAt = instrs.First(i => i.Op == OpCode.Return).Offset;
+        var left = new TryExitRange(FirstMarker(fn, instrs, 222), returnAt);
+
+        Assert.Equal([left], fn.GetTryRegion(0).ExitRanges);
+        Assert.Equal([left], fn.GetTryRegion(1).ExitRanges);
+    }
+
+    [Fact]
+    public void ExitRanges_ReturnFromCatchBody_CoversTheCatchBodysCopy() {
+        Chunk chunk = CompileSource("""
+            fn f(): int {
+                try { throw RuntimeError { message: "x" } } catch e { return 2 } finally { b := 222 }
+            }
+            """);
+
+        Chunk fn = NamedFunctionChunk(chunk, Decode(chunk), "f");
+        List<Instr> instrs = Decode(fn);
+        int returnAt = instrs.First(i => i.Op == OpCode.Return).Offset;
+
+        Assert.Equal([new TryExitRange(FirstMarker(fn, instrs, 222), returnAt)], fn.GetTryRegion(0).ExitRanges);
+    }
+
+    [Fact]
+    public void ExitRanges_BreakOfALoopInsideTheTry_RecordsNone() {
+        Chunk chunk = CompileSource("""
+            try {
+                while (true) {
+                    break
+                }
+            } finally { y := 444 }
+            """);
+
+        Assert.Empty(chunk.GetTryRegion(0).ExitRanges);
+    }
+
+    [Fact]
+    public void ExitRanges_BreakCrossingCatchOnlyTryWithNoCopy_RecordsNone() {
+        // Nothing runs between leaving the try and the break's Jump, so nothing to guard.
+        Chunk chunk = CompileSource("""
+            while (true) {
+                try { break } catch e { y := 444 }
+            }
+            """);
+
+        Assert.Empty(chunk.GetTryRegion(0).ExitRanges);
+    }
+
+    [Fact]
+    public void ExitRanges_TwoReturnsCrossingOneTry_RecordsARangePerReturn() {
+        Chunk chunk = CompileSource("""
+            fn f(n: int): int {
+                try {
+                    if (n > 0) {
+                        return 1
+                    }
+                    return 2
+                } finally { b := 222 }
+            }
+            """);
+
+        Chunk fn = NamedFunctionChunk(chunk, Decode(chunk), "f");
+        List<Instr> instrs = Decode(fn);
+        List<int> copies = [.. FindIntConstant(fn, instrs, 222).Select(m => m.Offset)];
+        List<int> returns = [.. instrs.Where(i => i.Op == OpCode.Return).Select(i => i.Offset)];
+
+        Assert.Equal(
+            [new TryExitRange(copies[0], returns[0]), new TryExitRange(copies[1], returns[1])],
+            fn.GetTryRegion(0).ExitRanges);
+    }
 
     private static Pinned Pin(Chunk chunk) {
         string[] instructions = [.. Decode(chunk).Select(i => {
@@ -689,7 +801,10 @@ public sealed class CompilerFinallyTests {
         string lines = string.Join(",", Enumerable.Range(0, chunk.Count).Select(chunk.GetLine));
         string[] regions = [.. Enumerable.Range(0, chunk.TryRegionCount).Select(r => {
             TryRegion t = chunk.GetTryRegion(r);
-            return $"{t.StartOffset}..{t.EndOffset} finally {t.FinallyOffset} base {t.BaseSlot} end {t.TryEndOffset}";
+            string exits = t.ExitRanges.Count == 0
+                ? ""
+                : " exits " + string.Join(",", t.ExitRanges.Select(x => $"{x.Start}..{x.End}"));
+            return $"{t.StartOffset}..{t.EndOffset} finally {t.FinallyOffset} base {t.BaseSlot} end {t.TryEndOffset}{exits}";
         })];
         return new Pinned(instructions, constants, lines, regions);
     }

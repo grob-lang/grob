@@ -468,6 +468,7 @@ ubiquity not quality. Python owns education but is dynamically typed. Grob targe
 | D-469 | December 2026 | VM — member assignment; Compiler — type checker; Deferred Work Register | **Assigning a member of `nil` raises E5201, and assigning a property of a built-in type is E0204.** The VM's `SetProperty` has the `IsNil` arm `GetProperty` has, so `c := nil` then `c.x = 5` raises E5201 as a catchable `NilError` where it stopped with an internal error, and the two arms share one message. By Chris's ruling E0204 covers every built-in property, `length` and `isEmpty` of an array and of a string and `length`, `isEmpty`, `keys` and `values` of a map, by `=`, `+=` and `++`/`--`: each property resolver records its receiver and `ReportReadonlyMemberTarget` reports `'length' is a read-only property of 'T[]'` at the target's line and column, after a `readonly` root and a named type's property. A built-in property assigned through a receiver of unknown type still stops the VM; R-76 now names it. Refines D-440. R-84 and R-104 closed. No error code; count unchanged at 122. |
 | D-470 | December 2026 | Compiler — type checker, bytecode emission; Deferred Work Register | **A `?.` call or property read on a primitive receiver keeps the primitive rewrite, wrapped in a nil guard.** `ns: string? := "ab"` then `ns?.padLeft(5)` stopped the VM with `opcode GetProperty 'padLeft' on receiver of kind String not yet implemented`, because D-400 and D-403 held that a nullable primitive receiver never takes the primitive rewrite and cleared the checker's native name, sending it to a `GetProperty` that has no primitive arm (D-066 forbids one). The checker now keeps the name, and the compiler emits `GetGlobal <native>`, the receiver, `IsNil`, `JumpIfTrue`, `Pop`, the bound arguments with defaults filled, `Call n+1` and `Jump`, then on the nil path `PopN 3` and `Nil`: the native sits under the receiver because the VM calls the callee pushed first, and a nil receiver does not evaluate the arguments. A property read is the same with `Call 1`. The guard keys on `?.`, so a non-nullable receiver's `s?.upper()` also carries one that never fires, as a struct's does. Named-type, array and map receivers keep `GetProperty`. Supersedes D-400 and D-403 in part. R-66 closed; the four R-66 entries leave the oracle's `known-findings.json`. No opcode, no code; count unchanged at 122. |
 | D-471 | December 2026 | Compiler — type checker; Deferred Work Register | **A member on a value of function type is E1002.** A member call, a property read, an optional-chain read or call on a nullable function and a member assignment on a function-typed binding, parameter, struct field or lambda binding report E1002, `Type 'fn' has no member 'x'. A function value has no properties or methods.`, where they type-checked and stopped the VM with `opcode GetProperty … on receiver of kind Function not yet implemented`. The call arm precedes the named-argument refusal, so `h.frobnicate(a: 1)` is E1002 alone. The column is the receiver's, as at every other E1002 site, not the member's as the row said. By Chris's ruling a receiver of unknown type stays permissive, `nil` and `void` receivers are not widened in, and a declared function used as a value, `h := g` and `addOne.length`, stays as it was because R-82 types it `unknown`; R-82's row and done-when carry those two cases. Supersedes D-377 in part: its re-anchor of `PlainDot_DoesNotEmitIsNilOrJumps` onto a function-typed receiver, called terminal, moves to a user-struct field. R-67 closed. No error code; count unchanged at 122. |
+| D-472 | December 2026 | Compiler — bytecode emission; VM — exception unwinding; Core — handler table; Deferred Work Register | **A `throw` from an early exit's copy of a `finally` leaves every `try` the exit has left.** An early exit leaves each `try` it crosses where that `try`'s `finally` copy begins, or where the next copy outward begins for a catch-only `try`; from there to the transfer the `try` neither catches a `throw` nor runs its `finally` again, and a `try` inside the copied `finally` or one further out may catch it (D-275's replacement of the transfer in flight). `TryRegion` gains `ExitRanges` of `TryExitRange` stretches, empty by default; the compiler's `_openTries`, one entry per `try`, and `EmitExitCopies`, shared by `return`, `break` and `continue`, record them; the VM's `InnermostRegionBelow` skips a region whose stretches hold the throw's position, a callee's throw included. Rejected: jump stubs that emit each copy outside its region, and a marking opcode. Refines D-275, D-457 and D-467. R-114 closed. No opcode or code; count unchanged at 122. |
 
 ---
 
@@ -20590,6 +20591,83 @@ the row), D-420 (the register) and D-308 (no new code).
 
 ---
 
+### D-472 — A `throw` from an early exit's copy of a `finally` leaves every `try` the exit has left; R-114 closed (December 2026)
+
+Area: Compiler — bytecode emission; VM — exception unwinding; Core — handler table; Deferred Work Register
+Supersedes: none
+Superseded by: none
+Refines: D-275, D-457, D-467
+
+**The decision.** An early exit leaves each `try` it crosses at the point where that `try`'s
+`finally` copy begins, or, for a `try` with catch clauses only, where the next copy outward
+begins. From there to the exit's transfer instruction the `try` no longer guards the code: a
+`throw` in that stretch, or in a function called from it, matches none of its catch clauses and
+does not run its `finally` again. It is caught, if at all, by a `try` written inside the copied
+`finally` that holds it, which the exit does not cross, or by a `try` further out. That is what
+D-275 means by a `throw` from a `finally` replacing the transfer in flight. `TryRegion` gains
+`ExitRanges`, a list of `TryExitRange` stretches, empty by default. The compiler records a
+non-empty stretch on every `try` an exit crosses, and the VM's `InnermostRegionBelow` skips a
+region whose stretches hold the throw's position. No opcode, grammar or error code changes; the count is unchanged at
+122.
+
+**The defect.** R-114: a `return`, `break` or `continue` runs a copy of each `finally` it crosses
+at the exit (D-275), and that copy lies inside the offsets of every `try` the exit crosses. A
+`throw` from it was matched against the same `try`'s `catch`, and the `finally` then ran again on
+the catch's own exit or on the throw path. In `fn g(): int` whose `try` returns `1`, with `catch e`
+returning `2` and a `finally` that prints and throws, `g()` inside an outer `try` printed
+`finally`, `catch x`, `finally`, `finally` and `outer x`, measured on D-467's branch. The copy of
+an outer `finally` also lay inside an inner catch-only `try` the exit had left, whose `catch` took
+the throw; and a `return` from a `catch` body ran the `finally` twice.
+
+**How.**
+
+- **`Grob.Core`.** `TryExitRange(Start, End)` holds a stretch; `Contains(ip)` is
+  `Start < ip <= End`, the post-fetch convention `EndOffset` already uses, so a throw from the
+  stretch's last instruction is inside and the instruction before `Start` is not.
+  `TryRegion.ExitRanges` is an `init` property defaulting to empty, so every existing
+  construction stands, and `HasExited(ip)` tests it.
+- **Compiler.** The finally-only context stack becomes `_openTries`, one entry for every `try`,
+  catch-only ones included, with the loop depth at its push. `EmitExitCopies`, shared by
+  `VisitReturn` and `EmitCrossedFinallies`, walks the crossed `try`s innermost first over a
+  snapshot (D-467), notes the offset where it leaves each, emits each `finally` copy, then records
+  `[leave, end)` on each crossed `try`, `end` being where the transfer instruction begins. A
+  stretch with nothing in it is not recorded. `VisitTry` attaches the list when it sets the
+  region.
+- **VM.** `InnermostRegionBelow` skips a region that `HasExited(ip)`; the throw path alone reads
+  it, so dispatch is unchanged. A callee's throw unwinds to a return address inside the stretch,
+  so it is skipped the same way.
+
+**Why at the region and not in the emission.** Emitting the copies outside each region would
+need a jump-stub chain per exit, one stub per crossed `try` placed after its end, with the parked
+return value and the loop's live locals carried across each stub. The ranges keep every copy
+where D-275 put it and change only which region a throw selects. Rejected: an opcode marking the
+leave point, which ADR-0013 would govern for no gain over a table entry. Chris approved the
+mechanism on this branch's plan.
+
+**Measured.** `VirtualMachineFinallyTests` builds chunks by hand: a throw in a region's exit range
+skips its catch-all and the outer one catches it, and a throw in an exit range leaves with the
+`finally` run once. Without the VM's skip the first ran the inner catch and the second ran the
+`finally` twice. `CompilerFinallyTests` pins the recorded ranges:
+
+- on the whole-chunk pins for `return`, `break` and `continue` (D-467);
+- across two crossed `try`s, each left at its own copy;
+- on a catch-only `try`, left where the outer copy begins;
+- for a `return` from a `catch` body;
+- one range per `return` for two `return`s;
+- none for a `break` of a loop inside the `try`, or for a crossed catch-only `try` with nothing
+  after it.
+
+`ExitCopyThrowTests` runs eight programs through the CLI: the two R-114 reproducers, `continue`,
+an inner `finally`'s throw caught by the outer `try`, a crossed catch-only `try`, a callee's
+throw, a `return` from a `catch` and D-467's nested form throwing. Each failed before the
+compiler change, printing a `catch` that should not run and the `finally` more than once.
+`TryExitRangeTests` covers the bounds.
+
+R-114 closed. Cites D-275 (`finally` and the early-exit copies), D-457 (a region's `TryEnd`,
+unchanged), D-467 (the snapshot walk this generalises) and ADR-0013 (the opcode set left closed).
+
+---
+
 
 ## Post-MVP Decisions
 
@@ -20819,7 +20897,12 @@ _(Full detail in `grob-vm-architecture.md`)_
 ---
 
 _This document is the authoritative decisions record for Grob._
-_December 2026 — D-471 added, with a source change. **A member on a value of function type is E1002**: a call, a_
+_December 2026 — D-472 added, with a source change. **A `throw` from an early exit's copy of a `finally` leaves every_
+_`try` the exit has left**: each crossed `try` records the stretch from where the exit leaves it to the transfer as a_
+_`TryExitRange` on `TryRegion.ExitRanges`, and the VM's handler walk skips a region whose stretches hold the throw,_
+_so the `try`'s own `catch` no longer takes it and its `finally` no longer runs twice. R-114 closed. Count unchanged_
+_at 122._
+_Previous: December 2026 — D-471 added, with a source change. **A member on a value of function type is E1002**: a call, a_
 _property read, an optional-chain read or call and an assignment on a function-typed binding, parameter, field or lambda_
 _binding report `Type 'fn' has no member 'x'`, at the receiver's column as every E1002 site does, where they stopped_
 _the VM; a named argument gives E1002 alone. A receiver of unknown type stays permissive, and a declared function_
@@ -20845,7 +20928,8 @@ _Count unchanged at 122._
 _Previous: December 2026 — D-467 added, with a source change. **An early exit that crosses a `finally` holding a `try`/`finally`_
 _compiles, and runs that `try` once where the copy completes**: `VisitReturn` and `EmitCrossedFinallies` walk the enclosing `finally`_
 _contexts over a snapshot, so the nested `try`'s own push and pop no longer stop the compile with E9001; the_
-_nested `try` runs once where the copy completes. R-81 closed for `return`, `break` and `continue`; R-114 filed_, a `throw` from an early exit's copy of a `finally`_
+_nested `try` runs once where the copy completes. R-81 closed for `return`, `break` and `continue`; R-114 filed,_
+_a `throw` from an early exit's copy of a `finally`_
 _reaching the same `try`'s `catch`. Count unchanged at 122._
 _Previous: December 2026 — D-466 added, with a tooling and CI change. **A pull request's changed paths choose how much of_
 _CI and the pre-push gate it runs**: tier `docs` (documents a test or tool reads) builds and tests but skips the_

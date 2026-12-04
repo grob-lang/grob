@@ -184,21 +184,18 @@ public sealed partial class Compiler {
         else
             _chunk.WriteOpCode(OpCode.Nil, line);
 
-        // A return crosses every enclosing try/finally up to the function boundary,
-        // so run each one's finally — innermost to outermost — before Return (D-275).
-        // The return value is already on top of the operand stack; reserve its slot
-        // (a single _nextSlot bump) so a finally body's own locals are allocated
-        // above it and cannot collide with the parked value. The VM's Return bulk-
-        // discards the frame, so no explicit local cleanup is needed here — only the
-        // finally bodies must run. (_tryFinallyContexts is per-function, so every
-        // entry is legitimately crossed by this return.) The walk runs over a
-        // snapshot: a finally body holding a try/finally pushes and pops its own
-        // context on this stack while it compiles (R-81).
-        if (_tryFinallyContexts.Count > 0) {
+        // A return crosses every enclosing try up to the function boundary, so run each
+        // one's finally — innermost to outermost — before Return (D-275), and record
+        // where it leaves each try (D-472). The return value is already on top of the
+        // operand stack; reserve its slot (a single _nextSlot bump) so a finally body's
+        // own locals are allocated above it and cannot collide with the parked value.
+        // The VM's Return bulk-discards the frame, so no explicit local cleanup is
+        // needed here — only the finally bodies must run. (_openTries is per-function,
+        // so every entry is legitimately crossed by this return.)
+        if (_openTries.Count > 0) {
             int savedSlot = _nextSlot;
             _nextSlot++; // park the return value below any finally-body locals
-            foreach (TryFinallyContext tf in _tryFinallyContexts.ToArray()) // innermost first
-                Visit(tf.FinallyBody);
+            EmitExitCopies(_openTries.ToArray()); // innermost first
             _nextSlot = savedSlot;
         }
 

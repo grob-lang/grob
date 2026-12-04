@@ -368,22 +368,40 @@ public sealed partial class Compiler {
     }
 
     /// <summary>
-    /// Re-emits the finally body of every enclosing try/finally that a
-    /// <c>break</c> or <c>continue</c> to the innermost loop crosses — those pushed
-    /// while the target loop was already on the stack — innermost to outermost
-    /// (D-275). A try/finally the loop is nested inside (pushed before the loop) is
-    /// not crossed and is skipped. The finally bodies run while the try-body locals
-    /// are still live, before the loop-scope cleanup pops them.
+    /// Re-emits the finally body of every enclosing try that a <c>break</c> or
+    /// <c>continue</c> to the innermost loop crosses — those pushed while the target loop
+    /// was already on the stack — innermost to outermost (D-275). A try the loop is nested
+    /// inside (pushed before the loop) is not crossed and is skipped. The finally bodies
+    /// run while the try-body locals are still live, before the loop-scope cleanup pops
+    /// them.
     /// </summary>
     private void EmitCrossedFinallies() {
         int loopDepth = _loopContexts.Count;
-        // Stack enumeration is top-first, i.e. innermost try/finally first. The walk
-        // runs over a snapshot: a finally body holding a try/finally pushes and pops
-        // its own context on this stack while it compiles (R-81).
-        foreach (TryFinallyContext tf in _tryFinallyContexts.ToArray()) {
-            if (tf.LoopDepthAtPush < loopDepth) break; // outside the loop — stop
-            Visit(tf.FinallyBody);
+        // Stack enumeration is top-first, i.e. innermost try first; a try outside the
+        // loop ends the crossed set.
+        EmitExitCopies(_openTries.ToArray().TakeWhile(t => t.LoopDepthAtPush >= loopDepth));
+    }
+
+    /// <summary>
+    /// Emits the finally copy of each try in <paramref name="crossed"/>, innermost first,
+    /// for an early exit whose transfer instruction the caller emits next (D-275), and
+    /// records on each the stretch from where the exit leaves it to that transfer (R-114,
+    /// D-472). A try leaves at its own copy's first instruction; one with no finally
+    /// leaves where the next copy outward begins. A try with nothing emitted after it is
+    /// left records no range. <paramref name="crossed"/> is a snapshot: a finally body
+    /// holding a try pushes and pops its own entry on <see cref="_openTries"/> while it
+    /// compiles (R-81).
+    /// </summary>
+    private void EmitExitCopies(IEnumerable<OpenTry> crossed) {
+        var left = new List<(OpenTry Try, int Start)>();
+        foreach (OpenTry open in crossed) {
+            left.Add((open, _chunk.Count));
+            if (open.FinallyBody is not null) Visit(open.FinallyBody);
         }
+
+        int end = _chunk.Count;
+        foreach ((OpenTry open, int start) in left.Where(l => l.Start < end))
+            open.ExitRanges.Add(new TryExitRange(start, end));
     }
 
     private void EmitGetLocal(int slot, int line) {
@@ -583,13 +601,13 @@ public sealed partial class Compiler {
         _chunk.WriteOpCode(OpCode.TryBegin, line);
         _chunk.WriteByte(ToByteOperand(regionIndex, "try region index"), line);
 
-        // Push the finally context (if any) so that a return/break/continue inside
-        // the try body OR a catch body re-emits this finally before it transfers
-        // (D-275). It guards both — a return from a catch runs the finally too — so
-        // the context is popped only after the catch bodies are compiled, just
-        // before the normal-completion convergence copy below.
-        if (node.Finally is not null)
-            _tryFinallyContexts.Push(new TryFinallyContext(node.Finally, _loopContexts.Count));
+        // Push this try so that a return/break/continue inside the try body OR a catch
+        // body re-emits its finally (if any) before it transfers (D-275) and records
+        // where it leaves the try (D-472). It guards both — a return from a catch runs
+        // the finally too — so it is popped only after the catch bodies are compiled,
+        // just before the normal-completion convergence copy below.
+        var open = new OpenTry(node.Finally, _loopContexts.Count);
+        _openTries.Push(open);
 
         int startOffset = _chunk.Count;
         Visit(node.Body);
@@ -611,11 +629,12 @@ public sealed partial class Compiler {
 
         foreach (int site in exitJumps) PatchJump(site);
 
+        // The guarded region ends here; a transfer from within the finally body itself
+        // is banned (E2207), so pop before emitting the convergence copy.
+        _openTries.Pop();
+
         int finallyOffset = -1;
         if (node.Finally is not null) {
-            // The guarded region ends here; a transfer from within the finally body
-            // itself is banned (E2207), so pop before emitting the convergence copy.
-            _tryFinallyContexts.Pop();
             finallyOffset = _chunk.Count;
             Visit(node.Finally);
         }
@@ -625,7 +644,9 @@ public sealed partial class Compiler {
         _chunk.WriteOpCode(OpCode.TryEnd, node.Range.End.Line);
 
         _chunk.SetTryRegion(regionIndex,
-            new TryRegion(startOffset, endOffset, handlers, finallyOffset, baseSlot, tryEndOffset));
+            new TryRegion(startOffset, endOffset, handlers, finallyOffset, baseSlot, tryEndOffset) {
+                ExitRanges = [.. open.ExitRanges],
+            });
         return null;
     }
 
