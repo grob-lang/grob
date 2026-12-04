@@ -11,7 +11,8 @@ coverage gate does the same for the range being pushed.
 | `inert` | Prose nothing reads: `docs/dev/`, `docs/prompts/`, `prompts/`, hand-offs, `.claude/`, `CLAUDE.md`, `AGENTS.md` and the like | Neither the build nor the tests; the pre-push coverage gate is skipped too |
 
 A pull request takes the highest tier among its files. Secret scanning, Trivy, the NuGet
-audit and CodeRabbit run for every tier, and a push to `main` is always `full`.
+audit and CodeRabbit run for every tier. In CI a push to `main` is always `full`; the
+pre-push gate classifies any push by what it changes.
 
 ## Checking a change by hand
 
