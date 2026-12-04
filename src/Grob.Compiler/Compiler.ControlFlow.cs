@@ -377,8 +377,10 @@ public sealed partial class Compiler {
     /// </summary>
     private void EmitCrossedFinallies() {
         int loopDepth = _loopContexts.Count;
-        // Stack enumeration is top-first, i.e. innermost try/finally first.
-        foreach (TryFinallyContext tf in _tryFinallyContexts) {
+        // Stack enumeration is top-first, i.e. innermost try/finally first. The walk
+        // runs over a snapshot: a finally body holding a try/finally pushes and pops
+        // its own context on this stack while it compiles (R-81).
+        foreach (TryFinallyContext tf in _tryFinallyContexts.ToArray()) {
             if (tf.LoopDepthAtPush < loopDepth) break; // outside the loop — stop
             Visit(tf.FinallyBody);
         }

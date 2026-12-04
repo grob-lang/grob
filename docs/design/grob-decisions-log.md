@@ -463,6 +463,7 @@ ubiquity not quality. Python owns education but is dynamically typed. Grob targe
 | D-464 | November 2026 | Compiler — type checker; Deferred Work Register | **An assignment to an array or a map, a field's value and default, a map argument and a map return are compared by the array's element type and the map's value type, and a call's map result carries its value type.** `CollectionIdentityAssignable` is `ArrayElementAssignable` or `MapValueAssignable` by the target's kind, the binding's own rule, and every store but an assignment to an anonymous struct's field goes through it: an assignment to a binding, a parameter or a declared type's field, a field's value and default, a parameter's default, an argument to a declared function and a return. `ResolvedFieldInfo` carries a map field's value descriptor. A declared function's or a function value's map return records its value type on the call, so `use(make())` with mismatched map values is E0004 and `m := make()` carries the type onward; a declared map return is checked, as an array return is. Phase 1.5 gives an annotated global array its element type, so a function declared above it reads `xs[0]` by it. An array literal names a struct element's identity only, where an annotated scalar's annotation read as one, which closes R-86's ternary half, its nested half fixed by D-463's review round, and an `Error` element is permissive, so a literal reports once. E0001, E0004 or E0005 as the site gives, no new code. Not done, and filed or extended: an assignment to a struct field by the struct's name, R-103; an assignment to an array's or a string's property, R-104; a field read's descriptors and an anonymous struct's fields, R-89; three gaps the review met in D-463's code, R-105 to R-107; the routes a lambda's inferred return survives by, R-108, owned by R-96; from the review of PR #281, an index assignment's map key, R-109, what a store into a typed collection of functions records, R-110, and an array literal holding an inner array of `unknown` elements or a `filter` result, R-63 and R-89; a native's map result, R-111; an unannotated array binding read above it, R-112. R-101, R-86 and R-41 closed. Count unchanged at 122. |
 | D-465 | December 2026 | Compiler — type checker, bytecode emission; Deferred Work Register | **A lambda written at a site typed with a function type takes that type, and every other function value is compared invariantly.** Where a lambda literal is the value at a binding's annotation, an assignment, an argument, a struct field, a parameter default, a return or a store into a typed array or map of functions, its results are checked once against the type's return by the value rules and the lambda becomes that type; `LambdaExpr.WidensResultToFloat` has the compiler widen an `int` result in the lambda's chunk, so `k: fn(): float := () => 1` gives `1.0`. By Chris's rulings an array's element type stays invariant when lambdas give it (D-351), so `ys: (fn(): float)[] := xs` after `xs := [() => 1]` is E0001, and a lambda with no typed site has its body's return, compared invariantly as a declared function's is (D-461 Decision 1), so `k := () => 1` then `h: fn(): float := k` is E0001. `ReturnIsInferred`, `AfterAssigning` and the binding and store provenance are gone. Supersedes D-461 Decision 2 and its amendment and D-463 Decision 5. R-96 and R-108 closed, R-110 narrowed, R-113 filed for a lambda in a ternary's or switch's arm or beside another in an array literal. Count unchanged at 122. |
 | D-466 | December 2026 | Tooling — CI, pre-push gate | **A pull request's changed paths choose how much of CI and the pre-push gate it runs.** `tooling/change-tiers.json` names two lists and `tooling/classify-changes.ps1` applies them: tier `docs`, documents a test or tool reads (`docs/design/*.md`, `docs/wiki/**`, `docs/errors/**`, `README.md`), builds and runs every test but skips the format check, the SBOM and Sonar; tier `inert`, prose nothing reads (`docs/dev/`, `docs/prompts/`, `prompts/`, hand-offs, `.claude/`, `CLAUDE.md`, `AGENTS.md` and the like), skips the build and tests too; any other path is `full`. In CI a push to `main` is always `full`. The classifier fails open, and the required checks always report: Build & Test and Format Check skip steps, not jobs, since a matrix job skipped by a job-level `if` never reports under its legs' names. The pre-push coverage gate skips an `inert` push, classifying the whole branch from its merge base with `origin/main`. `ChangeTierTests` guards the lists against the tracked tree. Rejected: workflow-level `paths-ignore`, a filtered test subset for `docs`, `dorny/paths-filter` and a C# classifier. No error code; count unchanged at 122. |
+| D-467 | December 2026 | Compiler — bytecode emission, exception handling; Deferred Work Register | **An early exit that crosses a `finally` holding a `try`/`finally` compiles, and runs that `try` once where the copy completes.** A `return`, `break` or `continue` compiles a copy of each `finally` it crosses (D-275), and `VisitReturn` and `EmitCrossedFinallies` walked the enclosing contexts while the copy's nested `try` pushed and popped its own on the same stack, stopping the compile with E9001. Both walk a snapshot now; the push and pop are balanced, and E2207 keeps any exit inside the copy from reading the walk. Each copy of the nested `try` is a region of its own, and runs once where the copy completes. A `throw` from an early exit's copy of a `finally` reaches the same `try`'s `catch` and runs the `finally` again, which predates this and is filed as R-114. Rejected: walking the stack by index. R-81 closed. No opcode or code; count unchanged at 122. |
 
 ---
 
@@ -20220,6 +20221,46 @@ error-examples harness) and D-451 (the crash oracle's corpus slice).
 
 ---
 
+### D-467 — An early exit that crosses a `finally` holding a `try`/`finally` compiles, and runs that `try` once where the copy completes; R-81 closed (December 2026)
+
+Area: Compiler — bytecode emission, exception handling; Deferred Work Register
+Supersedes: none
+Superseded by: none
+Refines: D-275
+
+**The decision.** A `return`, `break` or `continue` that crosses a `finally` compiles a copy of
+that `finally` at the exit (D-275), and the copy may hold a `try`/`finally` of its own. Where
+the copy completes, the nested `try` runs once on the way out, as a region of its own with its
+own `TryBegin`, handler-table entry and `TryEnd`; a `throw` that leaves the copy can run it
+again, which is R-114 (below). `VisitReturn` and `EmitCrossedFinallies` walk the enclosing
+`finally` contexts over a snapshot, innermost first as before. Compiling the copy pushes and pops
+the nested `try`'s context on the stack being walked, which stopped the walk with an
+`InvalidOperationException`, reported as E9001 since D-451. No opcode, grammar or error code
+changes, and the count is unchanged at 122.
+
+**Why a snapshot is enough.** The nested `try`'s push and its pop are balanced, so the stack
+after the copy is the stack before it. No exit inside the copy reads the walk's contexts, since a
+`return`, `break` or `continue` inside a `finally` is E2207. Rejected: walking the stack by
+index, which `Stack<T>` does not offer without the same copy.
+
+**Measured.** At `76bbd79`, R-81's reproducer, a `break` out of a `try` whose `finally` holds a
+`try`/`finally` and a `return` crossing two such `finally`s each stopped with E9001. On this
+change they print `6`, run the nested `finally` once and leave the loop, and print `a`, `b`, `c`,
+`d` and `6`. The row named `return` only; `break` and `continue` take the same walk.
+
+**Found beside it.** A `throw` from the copy of a `finally` made for an early exit is caught by
+the same `try`'s `catch`, and the `finally` then runs again, because the copy is compiled inside
+the `try`'s guarded range. D-275 makes a `throw` from a `finally` replace the transfer in flight,
+not reach its own `catch`. A `finally` that throws with no nested `try` shows it, so it predates
+this change; it is filed as R-114. Since this change a copy holding a nested `try` reaches it too,
+and the nested `try` then runs once more with the `finally` it sits in.
+
+R-81 closed, R-114 filed. Cites D-275 (`finally` and the early-exit copies), D-451 (the crash
+oracle, which found R-81, and E9001), D-455 (a region's `BaseSlot`, which the copy's region takes
+above the parked return value) and D-457 (a region's `TryEnd`).
+
+---
+
 
 ## Post-MVP Decisions
 
@@ -20449,7 +20490,12 @@ _(Full detail in `grob-vm-architecture.md`)_
 ---
 
 _This document is the authoritative decisions record for Grob._
-_December 2026 — D-466 added, with a tooling and CI change. **A pull request's changed paths choose how much of_
+_December 2026 — D-467 added, with a source change. **An early exit that crosses a `finally` holding a `try`/`finally`_
+_compiles, and runs that `try` once where the copy completes**: `VisitReturn` and `EmitCrossedFinallies` walk the enclosing `finally`_
+_contexts over a snapshot, so the nested `try`'s own push and pop no longer stop the compile with E9001; the_
+_nested `try` runs once where the copy completes. R-81 closed for `return`, `break` and `continue`; R-114 filed_, a `throw` from an early exit's copy of a `finally`_
+_reaching the same `try`'s `catch`. Count unchanged at 122._
+_Previous: December 2026 — D-466 added, with a tooling and CI change. **A pull request's changed paths choose how much of_
 _CI and the pre-push gate it runs**: tier `docs` (documents a test or tool reads) builds and tests but skips the_
 _format check, the SBOM and Sonar; tier `inert` (prose nothing reads) skips the build and tests too; anything else_
 _is `full`. `tooling/change-tiers.json` holds the lists, `tooling/classify-changes.ps1` applies them and fails open,_

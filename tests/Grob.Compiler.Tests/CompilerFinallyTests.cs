@@ -477,4 +477,286 @@ public sealed class CompilerFinallyTests {
         Assert.Contains(f1, m => m.Offset < breakJump.Offset);
         Assert.Single(f2);
     }
+
+    // -----------------------------------------------------------------------
+    // A crossed finally that holds a try/finally of its own (R-81). Compiling
+    // the crossed copy pushes and pops the nested try's context while the
+    // early exit walks the enclosing ones; the walk must not see the change.
+    // Each crossed copy is a try of its own, with a region of its own.
+    // -----------------------------------------------------------------------
+
+    /// <summary>
+    /// Asserts that the crossed copy of a finally holding <c>try { y := 111 } finally { z := 222 }</c>
+    /// sits before <paramref name="exitOffset"/>: a <see cref="OpCode.TryBegin"/> of its own,
+    /// whose region's finally holds the 222 marker, with the 111 marker in its body.
+    /// </summary>
+    private static void AssertNestedTryCopiedBefore(Chunk chunk, List<Instr> instrs, int exitOffset) {
+        Instr copyBegin = instrs.Last(i => i.Op == OpCode.TryBegin && i.Offset < exitOffset);
+        TryRegion copy = chunk.GetTryRegion(copyBegin.Arg);
+        Instr body = FindIntConstant(chunk, instrs, 111).First(m => m.Offset > copyBegin.Offset);
+        Instr fin = FindIntConstant(chunk, instrs, 222).First(m => m.Offset > copyBegin.Offset);
+
+        Assert.True(body.Offset < copy.FinallyOffset, "the nested try's body is in its region");
+        Assert.True(copy.FinallyOffset <= fin.Offset, "the nested finally follows its body");
+        Assert.True(fin.Offset < copy.TryEndOffset, "the nested finally ends at its own TryEnd");
+        Assert.True(copy.TryEndOffset < exitOffset, "the whole nested try runs before the exit");
+    }
+
+    [Fact]
+    public void Return_CrossingFinallyHoldingTryFinally_CopiesTheNestedTryBeforeReturn() {
+        Chunk chunk = CompileSource("""
+            fn f(): int {
+                try { return 1 } finally {
+                    try { y := 111 } finally { z := 222 }
+                }
+            }
+            """);
+
+        List<Instr> topLevelInstrs = Decode(chunk);
+        Chunk fnChunk = NamedFunctionChunk(chunk, topLevelInstrs, "f");
+        List<Instr> fnInstrs = Decode(fnChunk);
+        Instr firstReturn = fnInstrs.First(i => i.Op == OpCode.Return);
+
+        AssertNestedTryCopiedBefore(fnChunk, fnInstrs, firstReturn.Offset);
+    }
+
+    [Fact]
+    public void Return_CrossingFinallyHoldingTryFinally_EmitsPinnedBytecode() {
+        Chunk chunk = CompileSource("""
+            fn f(): int {
+                try {
+                    return 1
+                } finally {
+                    try {
+                        y := 111
+                    } finally {
+                        z := 222
+                    }
+                }
+            }
+            """);
+
+        Pinned pin = Pin(NamedFunctionChunk(chunk, Decode(chunk), "f"));
+
+        // The return's copy of the finally (4..14) holds the nested try as region 1, whose
+        // base slot sits above the parked return value (D-455); the convergence copy
+        // (16..26) holds it again as region 2, at the try's own base.
+        Assert.Equal([
+            "0 TryBegin 0 @2",
+            "2 Constant 0 @3",
+            "4 TryBegin 1 @5",
+            "6 Constant 1 @6",
+            "8 PopN 1 @7",
+            "10 Constant 2 @8",
+            "12 PopN 1 @9",
+            "14 TryEnd 0 @9",
+            "15 Return 0 @3",
+            "16 TryBegin 2 @5",
+            "18 Constant 3 @6",
+            "20 PopN 1 @7",
+            "22 Constant 4 @8",
+            "24 PopN 1 @9",
+            "26 TryEnd 0 @9",
+            "27 TryEnd 0 @10",
+            "28 Nil 0 @11",
+            "29 Return 0 @11",
+        ], pin.Instructions);
+        Assert.Equal(["0: int 1", "1: int 111", "2: int 222", "3: int 111", "4: int 222"], pin.Constants);
+        Assert.Equal("2,2,3,3,5,5,6,6,7,7,8,8,9,9,9,3,5,5,6,6,7,7,8,8,9,9,9,10,11,11", pin.Lines);
+        Assert.Equal([
+            "2..16 finally 16 base 0 end 27",
+            "6..10 finally 10 base 1 end 14",
+            "18..22 finally 22 base 0 end 26",
+        ], pin.Regions);
+    }
+
+    [Fact]
+    public void Break_CrossingFinallyHoldingTryFinally_EmitsPinnedBytecode() {
+        Pinned pin = Pin(CompileSource("""
+            while (true) {
+                try {
+                    break
+                } finally {
+                    try {
+                        y := 111
+                    } finally {
+                        z := 222
+                    }
+                }
+            }
+            """));
+
+        // The break's copy of the finally (6..16) holds the nested try as region 1, then
+        // the break jumps past the loop's back-edge to 35, where the loop's exit lands too.
+        Assert.Equal([
+            "0 True 0 @1",
+            "1 JumpIfFalse 31 ->35 @1",
+            "4 TryBegin 0 @2",
+            "6 TryBegin 1 @5",
+            "8 Constant 0 @6",
+            "10 PopN 1 @7",
+            "12 Constant 1 @8",
+            "14 PopN 1 @9",
+            "16 TryEnd 0 @9",
+            "17 Jump 15 ->35 @3",
+            "20 TryBegin 2 @5",
+            "22 Constant 2 @6",
+            "24 PopN 1 @7",
+            "26 Constant 3 @8",
+            "28 PopN 1 @9",
+            "30 TryEnd 0 @9",
+            "31 TryEnd 0 @10",
+            "32 Loop 35 ->0 @1",
+            "35 Return 0 @11",
+        ], pin.Instructions);
+        Assert.Equal(["0: int 111", "1: int 222", "2: int 111", "3: int 222"], pin.Constants);
+        Assert.Equal("1,1,1,1,2,2,5,5,6,6,7,7,8,8,9,9,9,3,3,3,5,5,6,6,7,7,8,8,9,9,9,10,1,1,1,11", pin.Lines);
+        Assert.Equal([
+            "6..20 finally 20 base 0 end 31",
+            "8..12 finally 12 base 0 end 16",
+            "22..26 finally 26 base 0 end 30",
+        ], pin.Regions);
+    }
+
+    [Fact]
+    public void Continue_CrossingFinallyHoldingTryFinally_EmitsPinnedBytecode() {
+        Pinned pin = Pin(CompileSource("""
+            while (true) {
+                try {
+                    continue
+                } finally {
+                    try {
+                        y := 111
+                    } finally {
+                        z := 222
+                    }
+                }
+            }
+            """));
+
+        // The continue's copy of the finally (6..16) holds the nested try as region 1, then
+        // the continue loops back to the condition at 0, as the loop's own back-edge does.
+        Assert.Equal([
+            "0 True 0 @1",
+            "1 JumpIfFalse 31 ->35 @1",
+            "4 TryBegin 0 @2",
+            "6 TryBegin 1 @5",
+            "8 Constant 0 @6",
+            "10 PopN 1 @7",
+            "12 Constant 1 @8",
+            "14 PopN 1 @9",
+            "16 TryEnd 0 @9",
+            "17 Loop 20 ->0 @3",
+            "20 TryBegin 2 @5",
+            "22 Constant 2 @6",
+            "24 PopN 1 @7",
+            "26 Constant 3 @8",
+            "28 PopN 1 @9",
+            "30 TryEnd 0 @9",
+            "31 TryEnd 0 @10",
+            "32 Loop 35 ->0 @1",
+            "35 Return 0 @11",
+        ], pin.Instructions);
+        Assert.Equal(["0: int 111", "1: int 222", "2: int 111", "3: int 222"], pin.Constants);
+        Assert.Equal("1,1,1,1,2,2,5,5,6,6,7,7,8,8,9,9,9,3,3,3,5,5,6,6,7,7,8,8,9,9,9,10,1,1,1,11", pin.Lines);
+        Assert.Equal([
+            "6..20 finally 20 base 0 end 31",
+            "8..12 finally 12 base 0 end 16",
+            "22..26 finally 26 base 0 end 30",
+        ], pin.Regions);
+    }
+
+    /// <summary>
+    /// A chunk's whole compiled contract, rendered for exact comparison: every instruction
+    /// (offset, opcode, raw operand, a jump's resolved target and its line), the constant
+    /// pool, the line of every byte and every try region.
+    /// </summary>
+    private sealed record Pinned(string[] Instructions, string[] Constants, string Lines, string[] Regions);
+
+    private static Pinned Pin(Chunk chunk) {
+        string[] instructions = [.. Decode(chunk).Select(i => {
+            string target = i.Op switch {
+                OpCode.Jump or OpCode.JumpIfFalse or OpCode.JumpIfTrue => $" ->{JumpTarget(i)}",
+                OpCode.Loop => $" ->{i.Offset + 3 - i.Arg}",
+                _ => "",
+            };
+            return $"{i.Offset} {i.Op} {i.Arg}{target} @{chunk.GetLine(i.Offset)}";
+        })];
+        string[] constants = [.. Enumerable.Range(0, chunk.ConstantCount).Select(c => {
+            GrobValue v = chunk.ReadConstant(c);
+            return v.IsInt ? $"{c}: int {v.AsInt()}" : $"{c}: {v.Kind}";
+        })];
+        string lines = string.Join(",", Enumerable.Range(0, chunk.Count).Select(chunk.GetLine));
+        string[] regions = [.. Enumerable.Range(0, chunk.TryRegionCount).Select(r => {
+            TryRegion t = chunk.GetTryRegion(r);
+            return $"{t.StartOffset}..{t.EndOffset} finally {t.FinallyOffset} base {t.BaseSlot} end {t.TryEndOffset}";
+        })];
+        return new Pinned(instructions, constants, lines, regions);
+    }
+
+    [Fact]
+    public void Break_CrossingFinallyHoldingTryFinally_CopiesTheNestedTryBeforeBreakJump() {
+        Chunk chunk = CompileSource("""
+            while (true) {
+                try { break } finally {
+                    try { y := 111 } finally { z := 222 }
+                }
+            }
+            """);
+
+        List<Instr> instrs = Decode(chunk);
+        // Neither try has a catch, so the break's is the only forward Jump.
+        Instr breakJump = instrs.Single(i => i.Op == OpCode.Jump);
+
+        AssertNestedTryCopiedBefore(chunk, instrs, breakJump.Offset);
+    }
+
+    [Fact]
+    public void Continue_CrossingFinallyHoldingTryFinally_CopiesTheNestedTryBeforeContinueLoop() {
+        Chunk chunk = CompileSource("""
+            while (true) {
+                try { continue } finally {
+                    try { y := 111 } finally { z := 222 }
+                }
+            }
+            """);
+
+        List<Instr> instrs = Decode(chunk);
+        // The continue's backward Loop precedes the loop's own closing Loop.
+        Instr continueLoop = instrs.First(i => i.Op == OpCode.Loop);
+
+        AssertNestedTryCopiedBefore(chunk, instrs, continueLoop.Offset);
+    }
+
+    [Fact]
+    public void Return_CrossingTwoFinalliesEachHoldingTryFinally_CopiesInnerThenOuterBeforeReturn() {
+        Chunk chunk = CompileSource("""
+            fn f(): int {
+                try {
+                    try { return 1 } finally {
+                        try { a := 111 } finally { b := 222 }
+                    }
+                } finally {
+                    try { c := 333 } finally { d := 444 }
+                }
+            }
+            """);
+
+        List<Instr> topLevelInstrs = Decode(chunk);
+        Chunk fnChunk = NamedFunctionChunk(chunk, topLevelInstrs, "f");
+        List<Instr> fnInstrs = Decode(fnChunk);
+        int firstReturn = fnInstrs.First(i => i.Op == OpCode.Return).Offset;
+        int[] crossed = [.. new long[] { 111, 222, 333, 444 }
+            .Select(marker => FindIntConstant(fnChunk, fnInstrs, marker).First().Offset)];
+        List<int> regions = [.. fnInstrs
+            .Where(i => i.Op == OpCode.TryBegin && i.Offset < firstReturn)
+            .Select(i => i.Arg)];
+
+        // The four markers' first copies are the crossed ones, in order, before Return.
+        Assert.Equal([.. crossed.Order()], crossed);
+        Assert.True(crossed[^1] < firstReturn, "every crossed copy runs before Return");
+        // The two source trys, then a region for each crossed copy of a nested try.
+        Assert.Equal(4, regions.Count);
+        Assert.Equal(regions.Count, regions.Distinct().Count());
+    }
 }
