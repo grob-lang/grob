@@ -20605,8 +20605,9 @@ begins. From there to the exit's transfer instruction the `try` no longer guards
 does not run its `finally` again. It is caught, if at all, by a `try` written inside the copied
 `finally` that holds it, which the exit does not cross, or by a `try` further out. That is what
 D-275 means by a `throw` from a `finally` replacing the transfer in flight. `TryRegion` gains
-`ExitRanges`, a list of `TryExitRange` stretches, empty by default. The compiler records a
-non-empty stretch on every `try` an exit crosses, and the VM's `InnermostRegionBelow` skips a
+`ExitRanges`, a list of `TryExitRange` stretches, empty by default. The compiler records the
+stretch on each `try` an exit crosses that has code after its leave point; a crossed catch-only
+`try` with nothing after it records none. The VM's `InnermostRegionBelow` skips a
 region whose stretches hold the throw's position. No opcode, grammar or error code changes; the count is unchanged at
 122.
 
