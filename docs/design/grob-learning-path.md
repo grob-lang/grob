@@ -90,11 +90,19 @@ not yet built (`fs`, `json`, `csv`, `process`) or a plugin namespace is excused 
 D-430 Decision 3 and needs no marker. A block that fails for another reason, such as
 a `param` declaration before Sprint 10, carries `blocked-by=` its row.
 
-**A placeholder waits only for its own feature.** A block on a placeholder page may be
-excused only for a namespace in the page's `needs`, and may carry `blocked-by=` only
-the page's own `waits-for` row. A *Files* example that also reads JSON would otherwise
-stay excused for `json` after `fs` lands, and the placeholder would outlive its
-feature.
+**A placeholder waits in one way, for its own feature.** A page whose `needs` names
+namespaces holds only blocks excused for those namespaces, with no `blocked-by`: when
+the catalogue registers them, nothing on the page is excused and the guard fires. A
+page whose `needs` is empty holds only blocks carrying `blocked-by=` its own
+`waits-for` row: when the feature lands, the block passes and the gate fails it for
+the marker it no longer needs. A *Files* example that also reads JSON, or also
+declares a `param`, would otherwise keep the page waiting after `fs` lands.
+
+The guard cannot tell what makes a blocked block fail, so a block on an empty-`needs`
+page that uses two unbuilt features other than namespaces, `param` and `import` say,
+passes it until both land. Keeping each such block to its own feature is a review
+rule. The *Imports and plugins* placeholder, blocked by its row, therefore shows
+`import` lines alone, not calls into a plugin namespace, which would be excused.
 
 **A placeholder cannot outlive its feature.** The gate fails a placeholder page that
 has blocks but none excused or blocked: what it waits for has landed, so the lesson is
@@ -274,12 +282,15 @@ R-122 is the increment that makes these rules enforceable:
   placeholder page with no block, save the tooling lesson, the one entry in the
   guard's closed list; a placeholder page with no `waits-for`, or one naming a row
   other than the open row whose completion criterion names the page's path; a block on a placeholder page excused for a namespace outside the
-  page's `needs`, or carrying `blocked-by=` a row other than its `waits-for`; and a
+  page's `needs`, or carrying `blocked-by=` a row other than its `waits-for`; a block
+  carrying `blocked-by` on a page whose `needs` names namespaces, or an unmarked
+  block on a page whose `needs` is empty; and a
   written page carrying an excused or `blocked-by` block;
 - tests show the tooling placeholder passing with no block while any other
   placeholder with no block, or with blocks that all run, fails, and a *Files*
-  placeholder failing when one of its blocks is excused for `json`, or when it waits
-  for R-116, an open row that is not its own.
+  placeholder failing when one of its blocks is excused for `json`, when it waits
+  for R-116, an open row that is not its own, and when a block using `fs` and `param`
+  carries `blocked-by=R-115`.
 
 -----
 
