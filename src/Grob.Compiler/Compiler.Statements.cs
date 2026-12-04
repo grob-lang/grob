@@ -70,7 +70,7 @@ public sealed partial class Compiler {
         // Evaluate the RHS to a compile-time constant and cache it (D-289, D-293).
         // No bytecode is emitted for the declaration itself; every reference site
         // inlines the value via EmitConstant instead of GetGlobal/GetLocal.
-        _constValues[node] = WidenConstant(EvalConstantExpr(node.Value), node.AnnotatedType);
+        _constValues[node] = EvalConstantDecl(node);
         return null;
     }
 

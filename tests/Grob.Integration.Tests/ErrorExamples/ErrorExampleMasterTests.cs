@@ -40,7 +40,7 @@ public sealed class ErrorExampleMasterTests {
     }
 
     [Fact]
-    public void Corpus_HasFiftyNinePairs() {
-        Assert.Equal(59, ErrorExampleCorpus.Slugs().Count);
+    public void Corpus_HasSixtyPairs() {
+        Assert.Equal(60, ErrorExampleCorpus.Slugs().Count);
     }
 }

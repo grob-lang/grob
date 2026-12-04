@@ -544,6 +544,8 @@ public sealed partial class TypeChecker {
                 $"The right-hand side of 'const {node.Name}' is not a compile-time constant expression (D-289). "
               + "Change the binding to 'readonly' if a runtime value is needed.",
                 node.Value.Range);
+        } else {
+            FoldConstDecl(node);
         }
         GrobType symbolType = ResolveBinding(node.AnnotatedType, initType, node.Value.Range);
         // const has no pass-1 provisional entry, so FinalizeTopLevelBinding both detects
@@ -551,6 +553,35 @@ public sealed partial class TypeChecker {
         FinalizeTopLevelBinding(node.Name, symbolType, node.Range.Start, node, node.Range);
         return GrobType.Unknown;
     }
+
+    /// <summary>
+    /// Folds a <c>const</c> of constant form with the folder the compiler inlines it with, so
+    /// a fold that faults is E0207 at the operation that faults rather than an internal error
+    /// in the compiler (D-473). The value is cached for the constants that read this one; a
+    /// fault caches nothing, so a reader does not fold and reports no second diagnostic.
+    /// A fold the folder cannot evaluate, one whose operands a type error already covers,
+    /// reports nothing here.
+    /// </summary>
+    private void FoldConstDecl(ConstDecl node) {
+        ConstantFoldResult result = new ConstantFolder(
+            cd => _constFoldValues.TryGetValue(cd, out GrobValue value) ? value : null).FoldDeclaration(node);
+        if (result.Value is { } folded) {
+            _constFoldValues[node] = folded;
+        } else if (result.FaultSite is { } site) {
+            EmitError(ErrorCatalog.E0207,
+                $"The value of 'const {node.Name}' cannot be computed at compile time: {DescribeFoldFault(result.Fault)}.",
+                site.Range);
+        }
+    }
+
+    /// <summary>The fault's wording, the title of the runtime code the same operation raises.</summary>
+    private static string DescribeFoldFault(ConstantFoldFault fault) => fault switch {
+        ConstantFoldFault.IntegerOverflow => "integer overflow",
+        ConstantFoldFault.IntegerDivisionByZero => "integer division by zero",
+        ConstantFoldFault.IntegerModuloByZero => "integer modulo by zero",
+        ConstantFoldFault.FloatDivisionByZero => "float division by zero",
+        _ => "float modulo by zero",
+    };
 
     /// <summary>
     /// Returns <see langword="true"/> when <paramref name="expr"/> is in the

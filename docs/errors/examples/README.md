@@ -275,6 +275,7 @@ than a fatal `error[Exxxx]:`.
 | E0102 | `nullable-interpolation` | Type |
 | E0201 | `const-reassignment` | Type |
 | E0202 | `readonly-reassignment` | Type |
+| E0207 | `const-division-by-zero` | Type |
 | E0301 | `type-cycle-no-terminating-field` | Type |
 | E0601 | `invalid-guid-literal` | Type |
 | E0602 | `invalid-regex-pattern` | Type |

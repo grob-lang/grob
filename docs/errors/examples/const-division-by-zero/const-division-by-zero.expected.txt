@@ -1,0 +1,8 @@
+error[E0207]: constant expression cannot be evaluated
+  --> const-division-by-zero.grob:3:19
+   |
+ 3 | const perBatch := 1200 / batchCount
+   |                   ^^^^^^^^^^^^^^^^^
+   |
+   = note: integer division by zero: 'batchCount' is the constant 0, and a constant is computed at compile time
+   = help: give 'batchCount' a value other than 0

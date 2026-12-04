@@ -586,20 +586,25 @@ public sealed class CompilerStatementTests {
     }
 
     // -----------------------------------------------------------------------
-    // EvalBinaryConstant — division/modulo by zero throw paths
+    // A fold that faults — the checker reports it as E0207 (D-473,
+    // TypeCheckerConstantFoldTests). Should one reach the compiler unchecked,
+    // it is still an internal error, never a .NET DivideByZeroException or
+    // OverflowException.
     // -----------------------------------------------------------------------
 
-    [Fact]
-    public void ConstDecl_IntDivideByZero_ThrowsGrobInternalException() {
-        // The zero-divisor guard in EvalBinaryConstant must throw before C#'s
-        // DivideByZeroException can surface.
-        Assert.Throws<GrobInternalException>(() => CompileSource("const X := 1 / 0"));
+    private static Chunk CompileUnchecked(string source) {
+        var bag = new DiagnosticBag();
+        var unit = Parser.Parse(Lexer.Scan(source, bag), bag);
+        return GrobCompiler.Compile(unit, bag);
     }
 
-    [Fact]
-    public void ConstDecl_IntModuloByZero_ThrowsGrobInternalException() {
-        Assert.Throws<GrobInternalException>(() => CompileSource("const X := 1 % 0"));
-    }
+    [Theory]
+    [InlineData("const X := 1 / 0")]
+    [InlineData("const X := 1 % 0")]
+    [InlineData("const X := 9223372036854775807 + 1")]
+    [InlineData("const X := 1.0 / 0.0")]
+    public void ConstDecl_FaultingFoldUnchecked_ThrowsGrobInternalException(string source) =>
+        Assert.Throws<GrobInternalException>(() => CompileUnchecked(source));
 
     // -----------------------------------------------------------------------
     // EvalUnaryConstant — negate float arm

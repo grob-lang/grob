@@ -260,6 +260,15 @@ public static class ErrorCatalog {
         Severity: DiagnosticSeverity.Error,
         Throws: null);
 
+    /// <summary>constant expression cannot be evaluated (overflow or a zero divisor, D-473)</summary>
+    public static readonly ErrorDescriptor E0207 = new(
+        Code: "E0207",
+        Title: "constant expression cannot be evaluated",
+        Category: ErrorCategory.Type,
+        Status: ErrorStatus.PreRelease,
+        Severity: DiagnosticSeverity.Error,
+        Throws: null);
+
     /// <summary>type cycle with no terminating field</summary>
     public static readonly ErrorDescriptor E0301 = new(
         Code: "E0301",
@@ -1156,6 +1165,7 @@ public static class ErrorCatalog {
         E0204,
         E0205,
         E0206,
+        E0207,
         E0301,
         E0302,
         E0303,

@@ -53,14 +53,6 @@ public sealed partial class Compiler {
         VisitWidened(value, target == GrobType.Float);
 
     /// <summary>
-    /// Folds a <c>const</c>'s value to the annotation's type: an <c>int</c> constant annotated
-    /// <c>float</c> is the float. A <c>const</c> emits no code and every reference inlines
-    /// the folded value, so the conversion is made once here, not with an opcode at each use.
-    /// </summary>
-    private static GrobValue WidenConstant(GrobValue value, TypeRef? annotation) =>
-        value.IsInt && IsFloatAnnotation(annotation) ? GrobValue.FromFloat(value.AsInt()) : value;
-
-    /// <summary>
     /// Whether a switch's value pattern is compared as a <c>float</c>: the scrutinee is a
     /// <c>float</c> or a <c>float?</c>, where the checker accepts an <c>int</c> pattern
     /// (<c>IsPatternAssignable</c> reads a nullable scrutinee as its element type). An <c>int</c>

@@ -81,6 +81,7 @@ read by `grob --explain Exxxx`.
 | E0204 | mutation of `readonly` value                       | Type              | pre-release           |
 | E0205 | non-constant expression in `const` right-hand side | Type              | pre-release           |
 | E0206 | optional chaining `?.` in assignment target        | Type              | pre-release           |
+| E0207 | constant expression cannot be evaluated            | Type              | pre-release           |
 | E0301 | type cycle with no terminating field               | Type              | pre-release           |
 | E0302 | recursive type without indirection                 | Type              | pre-release           |
 | E0303 | circular type dependency among top-level value bindings | Type         | pre-release           |
@@ -444,6 +445,16 @@ read by `grob --explain Exxxx`.
 - **Status:** pre-release
 - **Description:** The optional-chaining operator `?.` cannot appear in the target position of an assignment (`a?.b = v`). An optional chain may produce `nil` when the receiver is nil, making the assignment semantically undefined. Use `.` (non-optional access) for assignment targets, or restructure the code to guard the nil case before assigning.
 - **Source decision:** Sprint 6 Increment C (struct field assignment).
+
+---
+
+### E0207 — constant expression cannot be evaluated
+
+- **Category:** Type
+- **Introduced:** v1
+- **Status:** pre-release
+- **Description:** A `const`'s value is folded at compile time (D-293), and folding it fails with a fault the same operation raises at run time: an `int` result outside the 64-bit range (E5001 at run time), an `int` divided or taken modulo by zero (E5002, E5003), or a `float` divided or taken modulo by `0.0` or `-0.0` (E5004, E5005; D-273). Reported at the operation that fails, as in `const x := 1 / 0` or `const m := -9223372036854775807 - 1` then `const y := -m`. A `const` that reads one which failed reports nothing more. Dedicated rather than reusing the runtime codes, which ADR-0014's category scheme keeps out of compile-time diagnostics (as E0601's entry records), and rather than folded into E0205, which refuses an expression that is not of constant form: `1 / 0` is of constant form.
+- **Source decision:** D-473.
 
 ---
 
@@ -1418,7 +1429,7 @@ None as of v1.
 
 ---
 
-**Total: 122 codes across 7 categories.** This is the canonical current count;
+**Total: 123 codes across 7 categories.** This is the canonical current count;
 it is the live total in the summary index above and is asserted equal to
 `ErrorCatalog.All.Count` by the consistency drift gate (`Grob.Consistency.Tests`,
 D-316). The dated lines below are the historical record of how the count
@@ -1515,3 +1526,5 @@ _Updated November 2026 — the `regex` increment (D-440) added one code: E0602 (
 _Updated November 2026 — D-445: E5303's description named `fs.read()`, a function that has never existed; it now names `fs.readText()`. No title changed and no code added: the two `fs` codes D-445 calls for are minted by the `fs` increment with their source (D-316, R-52). Count unchanged at 121._
 
 _Updated December 2026 — D-469: E0204's description names the properties of the built-in types (the array, string and map properties) beside a named type's, since an assignment to one is refused with it. No title changed and no code added. Count unchanged at 122._
+
+_Updated December 2026 — D-473 added one code: E0207 (constant expression cannot be evaluated), the next free entry in the E02xx sub-block of the Type category, beside E0205's constant-form rule, bringing the total from 122 to 123. A `const` that overflowed or divided by zero stopped the compiler with an internal error, and one that divided a `float` by zero folded to Infinity or NaN where the same operation raises E5004 or E5005 at run time. No existing code fits: E5001 to E5005 are Runtime-category codes, and E0205 refuses an expression that is not of constant form._

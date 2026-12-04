@@ -176,6 +176,10 @@ public sealed partial class TypeChecker : AstVisitor<GrobType> {
     private readonly Dictionary<LambdaExpr, List<LambdaReturn>> _lambdaResults =
         new(ReferenceEqualityComparer.Instance);
 
+    // D-473: each const's folded value, for the constants that read it (FoldConstDecl). A const
+    // whose fold faulted has no entry, so a reader of it does not fold.
+    private readonly Dictionary<ConstDecl, GrobValue> _constFoldValues = new(ReferenceEqualityComparer.Instance);
+
     // D-381: print/exit have no runtime representation outside the dedicated Print/Exit
     // opcodes Compiler.Statements.cs emits for the exact bare-statement-call shape. These
     // two one-shot context flags let VisitCall/VisitIdentifier (TypeChecker.Expressions.cs)
