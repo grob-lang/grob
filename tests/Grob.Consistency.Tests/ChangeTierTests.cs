@@ -126,7 +126,9 @@ public sealed class ChangeTierTests {
         output.Replace("\r\n", "\n", StringComparison.Ordinal).Split('\n', StringSplitOptions.RemoveEmptyEntries);
 
     private static string[] TrackedFiles() {
-        string[] files = Lines(Execute("git", ["ls-files"], []));
+        // core.quotePath=false: git otherwise quotes a path with a non-ASCII character,
+        // "docs/caf\303\251.md", which the guards' prefix checks would pass over.
+        string[] files = Lines(Execute("git", ["-c", "core.quotePath=false", "ls-files"], []));
         Assert.True(files.Length > 0, "git ls-files listed no tracked files; the live guards need the repository's git metadata.");
         return files;
     }
@@ -139,6 +141,9 @@ public sealed class ChangeTierTests {
             RedirectStandardInput = true,
             RedirectStandardOutput = true,
             RedirectStandardError = true,
+            // No byte-order mark: Encoding.UTF8 writes one, which would prefix the first path.
+            StandardInputEncoding = new System.Text.UTF8Encoding(encoderShouldEmitUTF8Identifier: false),
+            StandardOutputEncoding = new System.Text.UTF8Encoding(encoderShouldEmitUTF8Identifier: false),
             UseShellExecute = false,
             WorkingDirectory = RepoPaths.RepoRoot(),
         };

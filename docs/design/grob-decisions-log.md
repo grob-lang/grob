@@ -20158,7 +20158,9 @@ would let a breaking change skip its tests, so the lists are guarded (below). Bo
 with `--no-renames`: with rename detection on, `--name-only` lists only a renamed file's new
 path, so moving `src/Grob.Core/Chunk.cs` to `docs/dev/` read as `inert`, measured on a dangling
 commit, where with `--no-renames` the deleted source path makes it `full` (found by the pre-push
-review).
+review). Every git call that lists paths, the two diffs and the guards' `ls-files`, passes
+`-c core.quotePath=false`: git otherwise quotes a path with a non-ASCII character, which the
+patterns and the guards' prefix checks would pass over (found by the review of PR #286).
 
 **Required checks keep reporting.** `main` requires `Build & Test (ubuntu-latest)`,
 `Build & Test (windows-latest)` and `Format Check`. A matrix job skipped by a job-level `if`

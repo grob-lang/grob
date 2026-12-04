@@ -48,8 +48,9 @@ function Get-PushTier {
             if ($LASTEXITCODE -ne 0 -or -not $from) { return 'full' }
         }
         # --no-renames lists a renamed file's old path as a deletion, so moving code into an
-        # inert folder still reads as a code change.
-        $files = @(git diff --no-renames --name-only $from $to)
+        # inert folder still reads as a code change. core.quotePath=false keeps a non-ASCII
+        # path unquoted so the tier patterns can match it.
+        $files = @(git -c core.quotePath=false diff --no-renames --name-only $from $to)
         if ($LASTEXITCODE -ne 0) { return 'full' }
         $classifier = Join-Path $PSScriptRoot 'classify-changes.ps1'
         $answer = ($files | pwsh -NoProfile -NonInteractive -File $classifier | Out-String).Trim()
