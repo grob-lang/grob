@@ -20070,8 +20070,8 @@ function or a function value, a return, a parameter default and a struct field i
 which a field's default is added. They do it too at the stores D-463 added, the index store,
 `append`, `insert` and `set` into a typed array or map of functions.
 An array literal written at a typed array of functions takes the element type when every element
-then has it, through `CollectionIdentityAssignable`, an inner literal of an array of arrays takes the
-inner type the same way, and a lambda whose return is an array of functions has each array literal
+then has it, through `CollectionIdentityAssignable`, and an inner literal of an array of arrays takes
+the inner type the same way. A lambda whose return is an array of functions has each array literal
 it returns take the element type, where the literal holds only lambdas and literals of them: a name
 in a lambda's result resolves in the lambda's own scope, which has closed when the site is checked. A lambda that returns a lambda is checked
 result by result against the returned function type, so each inner lambda takes it in turn, and a
