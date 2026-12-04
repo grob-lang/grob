@@ -20064,10 +20064,11 @@ the value itself, through any brackets, at a site whose function type the checke
 are checked once against that type's return by the value rules, `int` for `float`, `T` or `nil`
 for `T?`. On a fit the lambda's descriptor becomes the site's type, so the site's own invariant
 comparison passes and the lambda is that type wherever it goes. `DescriptorAtSite` and
-`TryAdoptLambda`, in `TypeChecker.LambdaTargets.cs`, do this at each place D-461 Decision 1 lists
-and at the stores D-463 added: a binding and a `readonly`, an assignment to a binding or a struct field, an argument to a script
-function or a function value, a return, a parameter default, a struct field in construction and its
-default, and the index store, `append`, `insert` and `set` into a typed array or map of functions.
+`TryAdoptLambda`, in `TypeChecker.LambdaTargets.cs`, do this at each place D-461 Decision 1 lists:
+a binding and a `readonly`, an assignment to a binding or a struct field, an argument to a script
+function or a function value, a return, a parameter default and a struct field in construction, to
+which a field's default is added. They do it too at the stores D-463 added, the index store,
+`append`, `insert` and `set` into a typed array or map of functions.
 An array literal written at a typed array of functions takes the element type when every element
 then has it, through `CollectionIdentityAssignable`. A lambda that returns a lambda is checked
 result by result against the returned function type, so each inner lambda takes it in turn, and a
