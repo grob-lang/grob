@@ -521,6 +521,69 @@ public sealed class CompilerFinallyTests {
     }
 
     [Fact]
+    public void Return_CrossingFinallyHoldingTryFinally_EmitsPinnedBytecode() {
+        Chunk chunk = CompileSource("""
+            fn f(): int {
+                try {
+                    return 1
+                } finally {
+                    try {
+                        y := 111
+                    } finally {
+                        z := 222
+                    }
+                }
+            }
+            """);
+
+        Chunk fnChunk = NamedFunctionChunk(chunk, Decode(chunk), "f");
+        List<Instr> instrs = Decode(fnChunk);
+        string[] rendered = [.. instrs.Select(i => Render(fnChunk, i))];
+        string[] regions = [.. Enumerable.Range(0, fnChunk.TryRegionCount).Select(r => {
+            TryRegion t = fnChunk.GetTryRegion(r);
+            return $"{t.StartOffset}..{t.EndOffset} finally {t.FinallyOffset} base {t.BaseSlot} end {t.TryEndOffset}";
+        })];
+
+        // The return's copy of the finally (4..14) holds the nested try as region 1, whose
+        // base slot sits above the parked return value (D-455); the convergence copy
+        // (16..26) holds it again as region 2, at the try's own base.
+        Assert.Equal([
+            "0 TryBegin 0 @2",
+            "2 Constant =1 @3",
+            "4 TryBegin 1 @5",
+            "6 Constant =111 @6",
+            "8 PopN 1 @7",
+            "10 Constant =222 @8",
+            "12 PopN 1 @9",
+            "14 TryEnd 0 @9",
+            "15 Return 0 @3",
+            "16 TryBegin 2 @5",
+            "18 Constant =111 @6",
+            "20 PopN 1 @7",
+            "22 Constant =222 @8",
+            "24 PopN 1 @9",
+            "26 TryEnd 0 @9",
+            "27 TryEnd 0 @10",
+            "28 Nil 0 @11",
+            "29 Return 0 @11",
+        ], rendered);
+        Assert.Equal([
+            "2..16 finally 16 base 0 end 27",
+            "6..10 finally 10 base 1 end 14",
+            "18..22 finally 22 base 0 end 26",
+        ], regions);
+    }
+
+    /// <summary>Renders one instruction as <c>offset op arg @line</c>, with an int
+    /// constant's value in place of its pool index.</summary>
+    private static string Render(Chunk chunk, Instr i) {
+        string arg = i.Op is OpCode.Constant or OpCode.ConstantLong && chunk.ReadConstant(i.Arg).IsInt
+            ? $"={chunk.ReadConstant(i.Arg).AsInt()}"
+            : i.Arg.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        return $"{i.Offset} {i.Op} {arg} @{chunk.GetLine(i.Offset)}";
+    }
+
+    [Fact]
     public void Break_CrossingFinallyHoldingTryFinally_CopiesTheNestedTryBeforeBreakJump() {
         Chunk chunk = CompileSource("""
             while (true) {
