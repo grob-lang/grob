@@ -170,6 +170,15 @@ public static class ErrorCatalog {
         Severity: DiagnosticSeverity.Error,
         Throws: null);
 
+    /// <summary>indexed value has no index: a receiver of a known type other than an array or a map (D-473)</summary>
+    public static readonly ErrorDescriptor E0018 = new(
+        Code: "E0018",
+        Title: "indexed value has no index",
+        Category: ErrorCategory.Type,
+        Status: ErrorStatus.PreRelease,
+        Severity: DiagnosticSeverity.Error,
+        Throws: null);
+
     /// <summary>nil dereference without `?.` or `??`</summary>
     public static readonly ErrorDescriptor E0101 = new(
         Code: "E0101",
@@ -255,6 +264,15 @@ public static class ErrorCatalog {
     public static readonly ErrorDescriptor E0206 = new(
         Code: "E0206",
         Title: "optional chaining `?.` in assignment target",
+        Category: ErrorCategory.Type,
+        Status: ErrorStatus.PreRelease,
+        Severity: DiagnosticSeverity.Error,
+        Throws: null);
+
+    /// <summary>constant expression cannot be evaluated (overflow or a zero divisor, D-473)</summary>
+    public static readonly ErrorDescriptor E0207 = new(
+        Code: "E0207",
+        Title: "constant expression cannot be evaluated",
         Category: ErrorCategory.Type,
         Status: ErrorStatus.PreRelease,
         Severity: DiagnosticSeverity.Error,
@@ -1146,6 +1164,7 @@ public static class ErrorCatalog {
         E0015,
         E0016,
         E0017,
+        E0018,
         E0101,
         E0102,
         E0103,
@@ -1156,6 +1175,7 @@ public static class ErrorCatalog {
         E0204,
         E0205,
         E0206,
+        E0207,
         E0301,
         E0302,
         E0303,

@@ -526,166 +526,25 @@ public sealed partial class Compiler : AstVisitor<object?> {
     }
 
     /// <summary>
-    /// Evaluates a compile-time constant <paramref name="expr"/> to its
-    /// <see cref="GrobValue"/>.  Called by <c>VisitConstDecl</c> to fold the
-    /// RHS before any bytecode is emitted (D-289, D-293).
+    /// Evaluates a <c>const</c>'s value to its <see cref="GrobValue"/>, widened to a
+    /// <c>float</c> annotation.  Called by <c>VisitConstDecl</c> to fold the RHS before
+    /// any bytecode is emitted (D-289, D-293), with the <see cref="ConstantFolder"/> the
+    /// checker has already run over it (D-473).
     /// </summary>
-    /// <exception cref="GrobInternalException">
-    /// Thrown when <paramref name="expr"/> is not a recognised compile-time
-    /// constant form — indicating the type checker failed to reject a
-    /// non-constant RHS.
-    /// </exception>
-    private GrobValue EvalConstantExpr(Expression expr) => expr switch {
-        IntLiteralExpr e => GrobValue.FromInt(e.Value),
-        FloatLiteralExpr e => GrobValue.FromFloat(e.Value),
-        RawStringLiteralExpr e => GrobValue.FromString(e.Value),
-        // Double-quoted strings without ${} interpolations are parsed as
-        // InterpolatedStringExpr with all-text parts — fold them here.
-        InterpolatedStringExpr istr when istr.Parts.All(p => p is StringTextPart)
-                             => GrobValue.FromString(
-                                    string.Concat(istr.Parts.OfType<StringTextPart>()
-                                                         .Select(p => p.Text))),
-        BoolLiteralExpr e => GrobValue.FromBool(e.Value),
-        NilLiteralExpr => GrobValue.Nil,
-        GroupingExpr g => EvalConstantExpr(g.Inner),
-        IdentifierExpr id when id.Declaration is ConstDecl cd
-                             => FetchCachedConst(cd, id.Name),
-        // D-289: binary arithmetic, comparison and logical operators on
-        // compile-time constant operands are allowed constant forms.
-        BinaryExpr b => EvalBinaryConstant(b),
-        // D-289: unary - and ! on compile-time constant operands.
-        UnaryExpr u => EvalUnaryConstant(u),
-        _ => ThrowNonConstantExpression(expr),
-    };
-
-    /// <summary>
-    /// Folds a <see cref="BinaryExpr"/> whose operands are both compile-time
-    /// constants. Handles the arithmetic, comparison and logical operators
-    /// permitted by D-289.
-    /// </summary>
-    private GrobValue EvalBinaryConstant(BinaryExpr b) {
-        GrobValue left = EvalConstantExpr(b.Left);
-        GrobValue right = EvalConstantExpr(b.Right);
-
-        // Dispatch by operator category so each fold stays well under the cognitive
-        // complexity bar; the per-operand-type arms live in the category helpers.
-        return b.Operator switch {
-            BinaryOperator.Add or BinaryOperator.Subtract or BinaryOperator.Multiply
-                or BinaryOperator.Divide or BinaryOperator.Modulo
-                => FoldArithmeticConstant(b, left, right),
-            BinaryOperator.Equal => GrobValue.FromBool(left.Equals(right)),
-            BinaryOperator.NotEqual => GrobValue.FromBool(!left.Equals(right)),
-            BinaryOperator.Less or BinaryOperator.LessEqual
-                or BinaryOperator.Greater or BinaryOperator.GreaterEqual
-                => FoldComparisonConstant(b, left, right),
-            // Logical (no short-circuit needed for compile-time evaluation)
-            BinaryOperator.And => GrobValue.FromBool(left.AsBool() && right.AsBool()),
-            BinaryOperator.Or => GrobValue.FromBool(left.AsBool() || right.AsBool()),
-            _ => ThrowNonConstantExpression(b),
-        };
+    private GrobValue EvalConstantDecl(ConstDecl decl) {
+        ConstantFoldResult result = new ConstantFolder(cd => FetchCachedConst(cd, cd.Name)).FoldDeclaration(decl);
+        return result.Value ?? ThrowUnfoldableConstant(decl.Value, result);
     }
 
     /// <summary>
-    /// Folds <c>+ - *</c> over two constant operands. <c>+</c> also covers string
-    /// concatenation. <c>/</c> and <c>%</c> are delegated to
-    /// <see cref="FoldDivisiveConstant"/> so the zero-divisor guards stay out of this
-    /// switch.
-    /// </summary>
-    private static GrobValue FoldArithmeticConstant(BinaryExpr b, GrobValue left, GrobValue right) =>
-        b.Operator switch {
-            BinaryOperator.Add when left.IsInt && right.IsInt
-                => GrobValue.FromInt(checked(left.AsInt() + right.AsInt())),
-            BinaryOperator.Add when left.IsFloat && right.IsFloat
-                => GrobValue.FromFloat(left.AsFloat() + right.AsFloat()),
-            BinaryOperator.Add when left.IsString && right.IsString
-                => GrobValue.FromString(left.AsString() + right.AsString()),
-            BinaryOperator.Subtract when left.IsInt && right.IsInt
-                => GrobValue.FromInt(checked(left.AsInt() - right.AsInt())),
-            BinaryOperator.Subtract when left.IsFloat && right.IsFloat
-                => GrobValue.FromFloat(left.AsFloat() - right.AsFloat()),
-            BinaryOperator.Multiply when left.IsInt && right.IsInt
-                => GrobValue.FromInt(checked(left.AsInt() * right.AsInt())),
-            BinaryOperator.Multiply when left.IsFloat && right.IsFloat
-                => GrobValue.FromFloat(left.AsFloat() * right.AsFloat()),
-            BinaryOperator.Divide or BinaryOperator.Modulo
-                => FoldDivisiveConstant(b, left, right),
-            _ => ThrowNonConstantExpression(b),
-        };
-
-    /// <summary>
-    /// Folds <c>/</c> and <c>%</c> over two constant operands. A zero integer divisor
-    /// is an internal error: the type checker permits the operation, but a zero
-    /// constant divisor is a compile-time fault. Float division by zero follows IEEE
-    /// semantics (infinity/NaN) and is not guarded.
-    /// </summary>
-    private static GrobValue FoldDivisiveConstant(BinaryExpr b, GrobValue left, GrobValue right) =>
-        b.Operator switch {
-            BinaryOperator.Divide when left.IsInt && right.IsInt
-                => right.AsInt() == 0
-                    ? throw new GrobInternalException("Division by zero in compile-time constant expression.")
-                    : GrobValue.FromInt(checked(left.AsInt() / right.AsInt())),
-            BinaryOperator.Divide when left.IsFloat && right.IsFloat
-                => GrobValue.FromFloat(left.AsFloat() / right.AsFloat()),
-            BinaryOperator.Modulo when left.IsInt && right.IsInt
-                => right.AsInt() == 0
-                    ? throw new GrobInternalException("Modulo by zero in compile-time constant expression.")
-                    : GrobValue.FromInt(checked(left.AsInt() % right.AsInt())),
-            BinaryOperator.Modulo when left.IsFloat && right.IsFloat
-                => GrobValue.FromFloat(left.AsFloat() % right.AsFloat()),
-            _ => ThrowNonConstantExpression(b),
-        };
-
-    /// <summary>
-    /// Folds the ordering comparisons (<c>&lt; &lt;= &gt; &gt;=</c>) over two constant
-    /// operands. Strings compare by ordinal; <c>==</c>/<c>!=</c> are handled by the
-    /// caller via type-agnostic equality.
-    /// </summary>
-    private static GrobValue FoldComparisonConstant(BinaryExpr b, GrobValue left, GrobValue right) =>
-        b.Operator switch {
-            BinaryOperator.Less when left.IsInt && right.IsInt
-                => GrobValue.FromBool(left.AsInt() < right.AsInt()),
-            BinaryOperator.Less when left.IsFloat && right.IsFloat
-                => GrobValue.FromBool(left.AsFloat() < right.AsFloat()),
-            BinaryOperator.Less when left.IsString && right.IsString
-                => GrobValue.FromBool(string.CompareOrdinal(left.AsString(), right.AsString()) < 0),
-            BinaryOperator.LessEqual when left.IsInt && right.IsInt
-                => GrobValue.FromBool(left.AsInt() <= right.AsInt()),
-            BinaryOperator.LessEqual when left.IsFloat && right.IsFloat
-                => GrobValue.FromBool(left.AsFloat() <= right.AsFloat()),
-            BinaryOperator.Greater when left.IsInt && right.IsInt
-                => GrobValue.FromBool(left.AsInt() > right.AsInt()),
-            BinaryOperator.Greater when left.IsFloat && right.IsFloat
-                => GrobValue.FromBool(left.AsFloat() > right.AsFloat()),
-            BinaryOperator.GreaterEqual when left.IsInt && right.IsInt
-                => GrobValue.FromBool(left.AsInt() >= right.AsInt()),
-            BinaryOperator.GreaterEqual when left.IsFloat && right.IsFloat
-                => GrobValue.FromBool(left.AsFloat() >= right.AsFloat()),
-            _ => ThrowNonConstantExpression(b),
-        };
-
-    /// <summary>
-    /// Folds a <see cref="UnaryExpr"/> whose operand is a compile-time constant.
-    /// Handles unary <c>-</c> and <c>!</c> as permitted by D-289.
-    /// </summary>
-    private GrobValue EvalUnaryConstant(UnaryExpr u) {
-        GrobValue operand = EvalConstantExpr(u.Operand);
-        return u.Operator switch {
-            UnaryOperator.Negate when operand.IsInt => GrobValue.FromInt(checked(-operand.AsInt())),
-            UnaryOperator.Negate when operand.IsFloat => GrobValue.FromFloat(-operand.AsFloat()),
-            UnaryOperator.Not => GrobValue.FromBool(!operand.AsBool()),
-            _ => ThrowNonConstantExpression(u),
-        };
-    }
-
-    /// <summary>
-    /// Throws because a non-constant expression reached the constant folder; this
-    /// indicates that the type checker failed to reject a non-constant RHS.
+    /// Throws because a constant the checker accepted did not fold: it is not a constant
+    /// form (E0205) or its fold faulted (E0207), and the checker reports both.
     /// </summary>
     [System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage(
-        Justification = "Non-constant expressions are rejected by the type checker before emission.")]
-    private static GrobValue ThrowNonConstantExpression(Expression expr) =>
+        Justification = "The type checker reports a non-constant form as E0205 and a faulting fold as E0207, so a program that reaches emission always folds.")]
+    private static GrobValue ThrowUnfoldableConstant(Expression expr, ConstantFoldResult result) =>
         throw new GrobInternalException(
-            $"Non-constant expression '{expr.GetType().Name}' in const declaration. "
+            $"Constant expression '{expr.GetType().Name}' did not fold ({result.Fault}). "
           + "The type checker should have rejected this source.");
 
     // -----------------------------------------------------------------------

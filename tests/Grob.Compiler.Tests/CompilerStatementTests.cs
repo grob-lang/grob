@@ -130,7 +130,7 @@ public sealed class CompilerStatementTests {
 
     [Fact]
     public void ConstDecl_BoolTrue_InlinesConstantNotGetGlobal() {
-        // BoolLiteralExpr arm of EvalConstantExpr.
+        // BoolLiteralExpr arm of ConstantFolder.Fold.
         Chunk chunk = CompileSource("""
             const FLAG := true
             print(FLAG)
@@ -150,7 +150,7 @@ public sealed class CompilerStatementTests {
 
     [Fact]
     public void ConstDecl_GroupedInt_InlinesValue() {
-        // GroupingExpr arm of EvalConstantExpr — wrapping parens are transparent.
+        // GroupingExpr arm of ConstantFolder.Fold — wrapping parens are transparent.
         Chunk chunk = CompileSource("""
             const X := (42)
             print(X)
@@ -190,13 +190,13 @@ public sealed class CompilerStatementTests {
     }
 
     // -----------------------------------------------------------------------
-    // const — binary and unary constant folding (EvalBinaryConstant /
-    // EvalUnaryConstant — D-289, added in QA pass fix)
+    // const — binary and unary constant folding (ConstantFolder's binary and
+    // unary arms — D-289, added in QA pass fix; moved out of Compiler.cs by D-473)
     // -----------------------------------------------------------------------
 
     [Fact]
     public void ConstDecl_IntAddInt_FoldsToSum() {
-        // EvalBinaryConstant — Add int+int arm.
+        // ConstantFolder binary fold — Add int+int arm.
         Chunk chunk = CompileSource("""
             const X := 1 + 2
             print(X)
@@ -288,7 +288,7 @@ public sealed class CompilerStatementTests {
 
     [Fact]
     public void ConstDecl_UnaryNegateInt_FoldsToNegative() {
-        // EvalUnaryConstant — Negate int arm.
+        // ConstantFolder unary fold — Negate int arm.
         Chunk chunk = CompileSource("""
             const X := -5
             print(X)
@@ -304,7 +304,7 @@ public sealed class CompilerStatementTests {
 
     [Fact]
     public void ConstDecl_UnaryNotBool_FoldsToInverse() {
-        // EvalUnaryConstant — Not arm.
+        // ConstantFolder unary fold — Not arm.
         Chunk chunk = CompileSource("""
             const X := !true
             print(X)
@@ -320,7 +320,7 @@ public sealed class CompilerStatementTests {
 
     [Fact]
     public void ConstDecl_FloatAddFloat_FoldsToSum() {
-        // EvalBinaryConstant — Add float+float arm.
+        // ConstantFolder binary fold — Add float+float arm.
         Chunk chunk = CompileSource("""
             const X := 1.5 + 2.5
             print(X)
@@ -377,7 +377,7 @@ public sealed class CompilerStatementTests {
 
     [Fact]
     public void ConstDecl_RawString_EmitsNoGetGlobal() {
-        // RawStringLiteralExpr arm of EvalConstantExpr.
+        // RawStringLiteralExpr arm of ConstantFolder.Fold.
         Chunk chunk = CompileSource("""
             const S := `hello`
             print(S)
@@ -389,7 +389,7 @@ public sealed class CompilerStatementTests {
 
     [Fact]
     public void ConstDecl_NilLiteral_EmitsNoGetGlobal() {
-        // NilLiteralExpr arm of EvalConstantExpr.
+        // NilLiteralExpr arm of ConstantFolder.Fold.
         Chunk chunk = CompileSource("const N := nil");
 
         List<OpCode> ops = ReadOpcodes(chunk);
@@ -397,7 +397,7 @@ public sealed class CompilerStatementTests {
     }
 
     // -----------------------------------------------------------------------
-    // EvalBinaryConstant — float arithmetic arms
+    // ConstantFolder binary fold — float arithmetic arms
     // -----------------------------------------------------------------------
 
     [Fact]
@@ -453,7 +453,7 @@ public sealed class CompilerStatementTests {
     }
 
     // -----------------------------------------------------------------------
-    // EvalBinaryConstant — comparison arms (produce bool constants)
+    // ConstantFolder binary fold — comparison arms (produce bool constants)
     // -----------------------------------------------------------------------
 
     [Fact]
@@ -557,7 +557,7 @@ public sealed class CompilerStatementTests {
     }
 
     // -----------------------------------------------------------------------
-    // EvalBinaryConstant — logical arms
+    // ConstantFolder binary fold — logical arms
     // -----------------------------------------------------------------------
 
     [Fact]
@@ -586,23 +586,28 @@ public sealed class CompilerStatementTests {
     }
 
     // -----------------------------------------------------------------------
-    // EvalBinaryConstant — division/modulo by zero throw paths
+    // A fold that faults — the checker reports it as E0207 (D-473,
+    // TypeCheckerConstantFoldTests). Should one reach the compiler unchecked,
+    // it is still an internal error, never a .NET DivideByZeroException or
+    // OverflowException.
     // -----------------------------------------------------------------------
 
-    [Fact]
-    public void ConstDecl_IntDivideByZero_ThrowsGrobInternalException() {
-        // The zero-divisor guard in EvalBinaryConstant must throw before C#'s
-        // DivideByZeroException can surface.
-        Assert.Throws<GrobInternalException>(() => CompileSource("const X := 1 / 0"));
+    private static Chunk CompileUnchecked(string source) {
+        var bag = new DiagnosticBag();
+        var unit = Parser.Parse(Lexer.Scan(source, bag), bag);
+        return GrobCompiler.Compile(unit, bag);
     }
 
-    [Fact]
-    public void ConstDecl_IntModuloByZero_ThrowsGrobInternalException() {
-        Assert.Throws<GrobInternalException>(() => CompileSource("const X := 1 % 0"));
-    }
+    [Theory]
+    [InlineData("const X := 1 / 0")]
+    [InlineData("const X := 1 % 0")]
+    [InlineData("const X := 9223372036854775807 + 1")]
+    [InlineData("const X := 1.0 / 0.0")]
+    public void ConstDecl_FaultingFoldUnchecked_ThrowsGrobInternalException(string source) =>
+        Assert.Throws<GrobInternalException>(() => CompileUnchecked(source));
 
     // -----------------------------------------------------------------------
-    // EvalUnaryConstant — negate float arm
+    // ConstantFolder unary fold — negate float arm
     // -----------------------------------------------------------------------
 
     [Fact]

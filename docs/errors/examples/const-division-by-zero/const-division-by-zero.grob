@@ -1,0 +1,5 @@
+// E0207 — a constant whose value divides by zero
+const batchCount := 0
+const perBatch := 1200 / batchCount
+
+print(perBatch)

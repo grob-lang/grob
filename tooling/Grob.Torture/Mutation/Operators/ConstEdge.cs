@@ -6,8 +6,9 @@ namespace Grob.Torture.Mutation.Operators;
 
 /// <summary>
 /// Operator 11: makes a constant's operand zero, or the constant the smallest integer, so the
-/// compiler's folding meets a division by zero or an overflow (F-1, R-68). The checker accepts
-/// both; the compiler folds a constant expression before any statement runs.
+/// folding meets a division by zero or an overflow (F-1). The checker folds each constant and
+/// refuses such a fold with E0207 (R-68, D-473); before that, the compiler's folding met it and
+/// stopped with an internal error.
 /// </summary>
 internal sealed class ConstEdge : IMutationOperator {
     private const string SmallestInteger = "-9223372036854775807 - 1";

@@ -270,11 +270,13 @@ than a fatal `error[Exxxx]:`.
 | E0011 | `unknown-parameter-name` | Type |
 | E0016 | `duplicate-key-map-literal` | Type |
 | E0017 | `call-non-function-value` | Type |
+| E0018 | `index-non-indexable-value` | Type |
 | E0101 | `nil-deref-method-call` | Type |
 | E0101 | `call-nullable-function-value` | Type |
 | E0102 | `nullable-interpolation` | Type |
 | E0201 | `const-reassignment` | Type |
 | E0202 | `readonly-reassignment` | Type |
+| E0207 | `const-division-by-zero` | Type |
 | E0301 | `type-cycle-no-terminating-field` | Type |
 | E0601 | `invalid-guid-literal` | Type |
 | E0602 | `invalid-regex-pattern` | Type |

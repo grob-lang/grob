@@ -113,8 +113,9 @@ internal sealed class ProgramGenerator {
         _context.Functions.Add(new GenFunction(name, type));
     }
 
-    // A constant's operands are small: folding one that overflows crashes the compiler (R-68),
-    // which is the oracle's to find through the mutator's const-edge operator, not this test's.
+    // A constant's operands are small and its divisor is never zero: a fold that overflows or
+    // divides by zero is refused with E0207 (D-473), and a refused program tests nothing past
+    // the checker. The mutator's const-edge operator reaches that refusal.
     private void Const(GenScope scope) {
         string name = _context.Fresh("K");
         string op = Random.Pick(["+", "-", "*", "/"]);

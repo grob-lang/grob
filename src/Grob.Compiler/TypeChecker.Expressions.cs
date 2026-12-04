@@ -3158,8 +3158,16 @@ public sealed partial class TypeChecker {
     /// </para>
     /// </remarks>
     public override GrobType VisitIndex(IndexExpr node) {
-        Visit(node.Target);
-        Visit(node.Index);
+        GrobType receiverType = Visit(node.Target);
+        GrobType indexType = Visit(node.Index);
+
+        // D-473: a receiver with no index (E0018) or one that may be nil (E0101) resolves to
+        // Error, so the assignment and operator checks above it report nothing more.
+        if (!CheckIndexReceiver(node, receiverType)) {
+            node.ElementType = GrobType.Unknown;
+            return GrobType.Error;
+        }
+        if (receiverType is GrobType.Array or GrobType.Map) CheckIndexType(node, receiverType, indexType);
 
         ArrayTypeDescriptor? arrayDescriptor = ArrayDescriptorOf(node.Target);
         if (arrayDescriptor is not null) {

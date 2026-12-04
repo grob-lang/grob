@@ -1156,8 +1156,8 @@ public sealed class TypeCheckerFunctionTypeInvarianceTests {
         AssertNoErrors("""
             fn id(f: fn(): int): fn(): int { return f }
             fn use(m: map<string, (fn(): int)[]>): void {
-                m["k"][0] = id(() => 2)
-                h: fn(): int := m["k"][0]
+                (m["k"] ?? [])[0] = id(() => 2)
+                h: fn(): int := (m["k"] ?? [])[0]
             }
             """);
 }

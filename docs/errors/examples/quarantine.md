@@ -48,7 +48,7 @@ quarantined. A row covers only the behavioural comparison.
 | `required-env-var-not-set` | gap | R-26 | The runtime reports E5801 at line 2 with no column, where the master gives 2:10. | error[E5801] 2 |
 | `forward-reference-in-function` | divergent | R-27 | E1201 has no throw site; the checker raises E1001 at the master's location. | error[E1001] 3:15 |
 | `invalid-implicit-conversion-float-to-int` | divergent | R-27 | E0007 has no throw site; the checker raises E0001 at the master's location. | error[E0001] 3:20 |
-| `nil-dereference-at-runtime` | divergent | R-27 | The dereference is now rejected statically as E0101 at 3:14, followed by a cascading E0005 at 4:12, so the master's runtime E5201 is never reached. | error[E0101] 3:14; error[E0005] 4:12 |
+| `nil-dereference-at-runtime` | divergent | R-27 | The dereference is now rejected statically as E0101 at 3:14, so the master's runtime E5201 is never reached; since D-473 an index on the errored `lines` keeps the error, so no cascading E0005 follows. | error[E0101] 3:14 |
 | `shadowed-declaration-loop-var` | divergent | R-27 | E1101 has no throw site; the pair compiles and runs with no diagnostic. | none |
 | `type-mismatch-bool-arithmetic` | divergent | R-27 | The checker raises E0002 for `bool + int` at the master's location, where the master states E0001. | error[E0002] 3:12 |
 | `undefined-method-on-int` | divergent | R-27 | E0006 has no throw site; the checker raises E1002 at the master's location. | error[E1002] 3:7 |

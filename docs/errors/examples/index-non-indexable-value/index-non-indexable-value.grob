@@ -1,0 +1,4 @@
+// E0018 — an int binding indexed as if it were an array
+retries := 3
+first := retries[0]
+print(first)
