@@ -22,7 +22,9 @@ runs:
         if ($env:EVENT_NAME -eq 'pull_request') {
           # A pull request checks out its merge commit, whose first parent is the base
           # branch's head, so this diff is exactly the files the pull request changes.
-          $files = @(git diff --name-only HEAD^1 HEAD)
+          # --no-renames lists a renamed file's old path as a deletion, so moving code
+          # into an inert folder still reads as a code change.
+          $files = @(git diff --no-renames --name-only HEAD^1 HEAD)
           if ($LASTEXITCODE -eq 0) {
             $answer = ($files | pwsh -NoProfile -NonInteractive -File tooling/classify-changes.ps1 | Out-String).Trim()
             if ($LASTEXITCODE -eq 0 -and $answer -in 'full', 'docs', 'inert') { $tier = $answer }

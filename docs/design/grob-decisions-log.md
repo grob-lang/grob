@@ -20154,7 +20154,11 @@ the work that reads C#.
 **It fails open.** No changed files, a missing or malformed rules file, an unreadable range or a
 failed classify job gives `full`. Every workflow gate tests the tier negatively under
 `!cancelled()`, so an empty tier runs the step. A wrong `full` costs minutes; a wrong `inert`
-would let a breaking change skip its tests, so the lists are guarded (below).
+would let a breaking change skip its tests, so the lists are guarded (below). Both callers diff
+with `--no-renames`: with rename detection on, `--name-only` lists only a renamed file's new
+path, so moving `src/Grob.Core/Chunk.cs` to `docs/dev/` read as `inert`, measured on a dangling
+commit, where with `--no-renames` the deleted source path makes it `full` (found by the pre-push
+review).
 
 **Required checks keep reporting.** `main` requires `Build & Test (ubuntu-latest)`,
 `Build & Test (windows-latest)` and `Format Check`. A matrix job skipped by a job-level `if`

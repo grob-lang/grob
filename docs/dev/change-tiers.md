@@ -16,11 +16,14 @@ audit and CodeRabbit run for every tier, and a push to `main` is always `full`.
 ## Checking a change by hand
 
 ```powershell
-git diff --name-only main... | pwsh -NoProfile -File tooling/classify-changes.ps1
-git diff --name-only main... | pwsh -NoProfile -File tooling/classify-changes.ps1 -PerFile
+git diff --no-renames --name-only main... | pwsh -NoProfile -File tooling/classify-changes.ps1
+git diff --no-renames --name-only main... | pwsh -NoProfile -File tooling/classify-changes.ps1 -PerFile
 ```
 
 `-PerFile` prints each path's own tier, which shows which file made a change `full`.
+Always pass `--no-renames`: with rename detection on, git lists only a renamed file's new
+path, so code moved into an inert folder would read as inert. CI and the pre-push gate both
+pass it.
 
 ## Placing a new path
 

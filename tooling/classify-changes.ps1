@@ -26,7 +26,11 @@
     Print '<tier><TAB><path>' for each path instead of one tier for the change.
 
 .EXAMPLE
-    git diff --name-only HEAD^1 HEAD | pwsh -NoProfile -File tooling/classify-changes.ps1
+    git diff --no-renames --name-only HEAD^1 HEAD | pwsh -NoProfile -File tooling/classify-changes.ps1
+
+.NOTES
+    Callers pass --no-renames to git diff. With rename detection on, --name-only lists only a
+    renamed file's new path, so code moved into an inert folder would read as inert.
 #>
 [CmdletBinding()]
 param(

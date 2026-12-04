@@ -47,7 +47,9 @@ function Get-PushTier {
             $from = (git merge-base origin/main $to 2>$null | Out-String).Trim()
             if ($LASTEXITCODE -ne 0 -or -not $from) { return 'full' }
         }
-        $files = @(git diff --name-only $from $to)
+        # --no-renames lists a renamed file's old path as a deletion, so moving code into an
+        # inert folder still reads as a code change.
+        $files = @(git diff --no-renames --name-only $from $to)
         if ($LASTEXITCODE -ne 0) { return 'full' }
         $classifier = Join-Path $PSScriptRoot 'classify-changes.ps1'
         $answer = ($files | pwsh -NoProfile -NonInteractive -File $classifier | Out-String).Trim()
