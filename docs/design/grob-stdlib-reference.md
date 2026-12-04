@@ -1104,7 +1104,9 @@ if (results.isEmpty) {
 ```
 
 `exit()` is not a module function — no namespace, always available, same category as
-`print()`. When called inside a function, it throws an uncatchable internal `ExitSignal`
+`print()`. Its one optional parameter is an `int`: any other type, `int?` included, is
+E0004 at the argument, and an `int?` that a nil check has narrowed is accepted (D-468).
+When called inside a function, it throws an uncatchable internal `ExitSignal`
 that unwinds the entire call stack. The VM catches it at the top level, flushes output
 buffers, and terminates with the specified code. It cannot be caught with `try/catch`.
 
