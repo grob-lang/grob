@@ -20291,8 +20291,8 @@ in statement position reports E0003 alone, since the check does not run; in valu
 is followed by E1004. A call in value position, `y := exit("s")`,
 reports E0004 at the argument and then E1004 at the call, as `y := exit(1, 2)` reports E0003 and
 then E1004 by the same path; with a valid argument, `y := exit(1)` reports E1004 alone. No
-compiler or VM change: a program that reaches the compiler has an
-`int` argument or, under Decision 2, one of unknown type.
+compiler or VM change: a program that reaches the compiler has no argument (`exit()`, compiled as
+a constant `0`), an `int` argument or, under Decision 2, an argument of unknown type.
 
 **Decision 2 — an `unknown`-typed argument is accepted** (Chris's ruling). It is the permissive
 rule member-method checks use, and `[1, 2].each(x => exit(x))` keeps running: it exits with `1`,
@@ -20301,7 +20301,8 @@ there still reaches the VM: `["a"].each(x => exit(x))` stops with `GrobValue kin
 expected Int, actual String`, measured on this branch, because the lambda's parameter is
 `unknown`. That crash stays with R-63 (an operand of unknown type is assumed to have a type) and
 R-89 (an array's elements are `unknown` where no type reaches them); this entry does not close
-either.
+either, and R-63's done-when now names this reproducer, so R-63 cannot close while it still
+stops with an internal error.
 
 **Decision 3 — `int?` is refused like any `int` parameter** (Chris's ruling). `n: int? := 3`
 then `exit(n)` is E0004, `Argument 1 to 'exit' has type 'int?'`, at `n`. **A program that ran is
