@@ -1,0 +1,274 @@
+# Grob — Learning Path
+
+> **Authority: D-474.** This document specifies the teaching material that lives
+> under `docs/learn/`: a quick start and a learning path for people, an agent track
+> for agents and the rules that keep all three true to the compiler. Where this
+> document and the decisions log disagree, the log wins.
+
+-----
+
+## Table of Contents
+
+1. [Purpose](#1-purpose)
+2. [Two Tracks, One Source](#2-two-tracks-one-source)
+3. [The Rules](#3-the-rules)
+4. [Layout](#4-layout)
+5. [The Quick Start](#5-the-quick-start)
+6. [The Path](#6-the-path)
+7. [The Agent Track](#7-the-agent-track)
+8. [The Lesson Template](#8-the-lesson-template)
+9. [The Gate](#9-the-gate)
+10. [What This Is Not](#10-what-this-is-not)
+
+-----
+
+## 1. Purpose
+
+The wiki is the specification. It describes the whole v1 surface, built or not, and
+it is read by someone looking a thing up. Nothing in the repository teaches Grob to
+someone who has never written it. `docs/learn/` is that material.
+
+It is written alongside the build, not after it. A lesson exists for every part of
+the language that runs today, and a placeholder holds the place of every part that
+does not, so the path has its final shape from the start and fills in as each sprint
+lands.
+
+Both audiences are first-class (D-441). A person learns in order, by doing. An agent
+does not learn in order: it needs a dense reference, the idioms that differ from the
+languages it already writes and paired translations. The two tracks serve those two
+ways of reading.
+
+-----
+
+## 2. Two Tracks, One Source
+
+| Track | Reader | Shape | Lives in |
+|---|---|---|---|
+| Quick start | A person, first ten minutes | One page: install, run, one real script | `docs/learn/quick-start.md` |
+| The path | A person, learning properly | Ordered lessons with exercises | `docs/learn/path/` |
+| Agent track | An agent harness | Language card, idioms, translation pairs | `docs/learn/agents/` |
+
+**One source.** The agent track is written from the same gated examples as the path,
+cut for a reader that wants density over sequence. It is not a second tutorial and
+it does not teach anything the path does not.
+
+**Downstream.** The agent track is the source of truth for two things that come later:
+
+- **R-50's scripting skill** (the agent-scripting interlude, D-444) takes its examples
+  from `docs/learn/agents/`.
+- **OQ-020's context kit** (`grob skills`, Sprint 12, D-434) is cut from
+  `docs/learn/agents/`. D-474 settles the kit's source of truth; its token budget,
+  format and `grob new` scaffold stay open under OQ-020.
+
+-----
+
+## 3. The Rules
+
+### 3.1 Teach what runs
+
+Every `grob` block under `docs/learn/` passes the public-samples gate (D-430), once
+R-122 extends the gate there. A written lesson carries no excused block and no
+`blocked-by` block: everything it shows compiles and runs. A lesson that teaches code
+the compiler rejects is worse than no lesson.
+
+Until R-122 lands, no `grob` block is committed under `docs/learn/`.
+
+### 3.2 Placeholders
+
+A part of the path whose feature is not built is a placeholder page. It has:
+
+- front matter `status: placeholder` and `waits-for: R-###`, naming its register row;
+- a heading and one paragraph saying what the lesson will teach;
+- at least one `grob` block of the code the lesson will teach, each a complete
+  program, never `fragment`.
+
+Each block carries the class the gate gives it today. A block that uses a core module
+not yet built (`fs`, `json`, `csv`, `process`) or a plugin namespace is excused under
+D-430 Decision 3 and needs no marker. A block that fails for another reason, such as
+a `param` declaration before Sprint 10, carries `blocked-by=` its row.
+
+**A placeholder cannot outlive its feature.** The gate fails a placeholder page none
+of whose blocks is excused or blocked: what it waits for has landed, so the lesson is
+due. The change that writes the lesson removes `status: placeholder` and closes the
+row.
+
+**The one exception** is a lesson whose subject is not Grob source: the tooling
+lesson teaches `grob check`, `grob fmt` and `grob new`, which a `grob` block cannot
+exercise. Its page has the front matter and the paragraph but no block, and its row's
+owner, Sprint 12, carries the lesson in its completion criterion.
+
+No placeholder prose describes the feature as if it exists.
+
+### 3.3 Links
+
+A lesson links to the wiki for reference only where the module or feature is built.
+A wiki page for an unbuilt module describes a surface that may still change (R-54 is
+the April `fs`), so a lesson never sends a learner there.
+
+### 3.4 Both platforms
+
+Every example follows D-442: a path that is not the subject is relative and valid on
+Windows and Linux; a path that is the subject is shown in both forms. The quick start
+shows install on both platforms.
+
+### 3.5 Voice
+
+Prose follows the `house-style` skill. Tone follows
+`grob-personality-identity.md`: helpful and direct, warm, no waffle, never makes the
+reader feel stupid. No emoji. Sparky may appear in the quick start and the path as
+the site's mascot, never in the agent track.
+
+-----
+
+## 4. Layout
+
+```text
+docs/learn/
+├── index.md              the landing page: who each track is for
+├── quick-start.md
+├── path/
+│   ├── 01-values-and-bindings.md
+│   ├── …
+│   └── 16-final-project.md
+└── agents/
+    ├── index.md          the language card
+    ├── idioms.md
+    └── translations.md
+```
+
+Each page is plain Markdown with front matter: `title`, `sidebar_position` and, on a
+placeholder, `status` and `waits-for`. The front matter is portable to Docusaurus or
+any other renderer; the docs platform is not decided by D-474.
+
+-----
+
+## 5. The Quick Start
+
+One page, about ten minutes. Built from what runs today:
+
+1. **Install** from the latest release: `grob-win-x64.zip` on Windows,
+   `grob-linux-x64.tar.gz` on Linux, unpacked and on `PATH`. The `winget` route
+   (`grob-install-strategy.md`) is named as coming, without a command.
+2. **Hello**: a one-line `hello.grob`, run with `grob run hello.grob`.
+3. **The REPL**: `grob repl`, three lines typed at the `G>` prompt.
+4. **One real script**, twenty lines at most, using only built modules: for example
+   reading an environment variable, matching it with a regex literal and printing a
+   date calculation.
+5. **When it goes wrong**: one deliberate type error, its diagnostic and exit code
+   `2`.
+6. **What next**: the path, the agent track and a short list of what is coming, each
+   item linking its placeholder page.
+
+The quick start's script is rewritten once `fs` lands. A quick start that shows file
+work is a better pitch, and R-115's completion criterion includes that rewrite.
+
+-----
+
+## 6. The Path
+
+Status at D-474, read from the stdlib catalogue (`date`, `env`, `formatAs`, `guid`,
+`io`, `log`, `math`, `path`, `regex`, `strings`) and the CLI (`run`, `repl`). Each
+lesson is checked by a run when it is drafted, not by this table.
+
+| # | Lesson | Covers | Status |
+|---|---|---|---|
+| 1 | Values and bindings | `:=` and `=`, `int`, `float`, `bool`, `string`, `const`, `readonly`, `print` | To write (R-123) |
+| 2 | Strings | The three string forms, interpolation, string methods | To write (R-123) |
+| 3 | Decisions and loops | `if`/`else`, `while`, `for…in`, ranges and `step`, `select`/`case`, switch expression | To write (R-123) |
+| 4 | Functions | `fn`, typed parameters, defaults and named arguments, lambdas, closures | To write (R-123) |
+| 5 | Collections | Arrays, maps, `filter`, `select`, `sort`, `each` | To write (R-123) |
+| 6 | Nil and nullables | `T?`, `??`, `?.` | To write (R-123) |
+| 7 | Your own types | `type` declarations, construction, anonymous structs | To write (R-123) |
+| 8 | When things go wrong | `try`/`catch`/`finally`, `throw`, error types, `exit` and exit codes | To write (R-123) |
+| 9 | The standard library so far | `strings`, `math`, `date`, `regex`, `path`, `env`, `log`, `guid`, `formatAs`, `input` | To write (R-123) |
+| 10 | Files | `fs`, `File` | Placeholder (R-115) |
+| 11 | Running processes | `process`, `ProcessResult` | Placeholder (R-116) |
+| 12 | JSON and CSV | `json`, `csv`, `mapAs<T>` | Placeholder (R-117) |
+| 13 | Script parameters | `param`, decorators, `.grobparams` | Placeholder (R-118) |
+| 14 | Imports and plugins | `import`, first-party plugins | Placeholder (R-119) |
+| 15 | Tooling | `grob check`, `grob fmt`, `grob new` | Placeholder (R-120) |
+| 16 | Final project: a file organiser | The v1 real-program target (`grob-v1-requirements.md` §1) | Placeholder (R-121) |
+
+Lessons 1 to 9 are written in batches, one PR each. Each batch is drafted, then
+worked through by Chris against a release binary as its first learner; where the
+lesson does not carry him through an exercise, it is edited.
+
+-----
+
+## 7. The Agent Track
+
+Three pages, written for a harness reading them into context:
+
+- **`index.md`, the language card.** The whole built surface in the fewest words
+  that stay unambiguous: declarations, types, nullability, control flow, functions,
+  errors, the built modules with their signatures.
+- **`idioms.md`.** What differs from C#, Go, PowerShell and Python, each as the form
+  an agent will reach for, why it is not Grob and the Grob form. `:=` not `var`, no
+  semicolons, `select`/`case` not `switch` statements, no multiple returns.
+- **`translations.md`.** Short PowerShell and Python scripts beside their Grob
+  equivalents. A pair that needs an unbuilt module is a placeholder block under §3.2.
+
+The agent track carries no Sparky, no encouragement and no narrative. It states and
+shows. Its pages follow §3.2 like every other page.
+
+-----
+
+## 8. The Lesson Template
+
+```markdown
+---
+title: Strings
+sidebar_position: 2
+---
+
+# Strings
+
+What you will be able to do by the end, in one sentence.
+
+## <Concept>
+
+Explanation, then a gated example, then what it printed.
+
+> **Coming from C#, Python or PowerShell:** the one difference that will catch you.
+
+## Try it
+
+Two or three exercises, each a task and the output to expect.
+
+## Solutions
+
+Each solution a gated `grob` block.
+
+## Next
+
+A link to the next lesson.
+```
+
+Solutions sit on the lesson page so the gate covers them with no new machinery.
+
+-----
+
+## 9. The Gate
+
+R-122 is the increment that makes these rules enforceable:
+
+- the public-samples gate reads every Markdown file under `docs/learn/`;
+- `docs/learn/**` joins the `docs` tier in `tooling/change-tiers.json` (D-466), so a
+  lesson edit runs the build and tests;
+- a guard fails a placeholder page none of whose blocks is excused or blocked, a
+  placeholder page with no `waits-for` or one naming a row that is not open, and a
+  written page carrying an excused or `blocked-by` block.
+
+-----
+
+## 10. What This Is Not
+
+- **Not the specification.** The wiki and `grob-language-fundamentals.md` remain the
+  reference. A lesson that disagrees with them is wrong.
+- **Not the AI tutor.** `grob-personality-identity.md` parks a guided tutor as a
+  deferred idea needing its own design session. The path is a static course it could
+  later build on.
+- **Not the docs platform.** Docusaurus and `docs.grob-lang.dev` are not decided; the
+  front matter keeps the choice open.
+- **Not the context kit.** The kit's budget, format and command are OQ-020's; D-474
+  gives it only its source.
