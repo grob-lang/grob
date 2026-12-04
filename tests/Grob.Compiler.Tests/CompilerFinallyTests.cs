@@ -536,51 +536,162 @@ public sealed class CompilerFinallyTests {
             }
             """);
 
-        Chunk fnChunk = NamedFunctionChunk(chunk, Decode(chunk), "f");
-        List<Instr> instrs = Decode(fnChunk);
-        string[] rendered = [.. instrs.Select(i => Render(fnChunk, i))];
-        string[] regions = [.. Enumerable.Range(0, fnChunk.TryRegionCount).Select(r => {
-            TryRegion t = fnChunk.GetTryRegion(r);
-            return $"{t.StartOffset}..{t.EndOffset} finally {t.FinallyOffset} base {t.BaseSlot} end {t.TryEndOffset}";
-        })];
+        Pinned pin = Pin(NamedFunctionChunk(chunk, Decode(chunk), "f"));
 
         // The return's copy of the finally (4..14) holds the nested try as region 1, whose
         // base slot sits above the parked return value (D-455); the convergence copy
         // (16..26) holds it again as region 2, at the try's own base.
         Assert.Equal([
             "0 TryBegin 0 @2",
-            "2 Constant =1 @3",
+            "2 Constant 0 @3",
             "4 TryBegin 1 @5",
-            "6 Constant =111 @6",
+            "6 Constant 1 @6",
             "8 PopN 1 @7",
-            "10 Constant =222 @8",
+            "10 Constant 2 @8",
             "12 PopN 1 @9",
             "14 TryEnd 0 @9",
             "15 Return 0 @3",
             "16 TryBegin 2 @5",
-            "18 Constant =111 @6",
+            "18 Constant 3 @6",
             "20 PopN 1 @7",
-            "22 Constant =222 @8",
+            "22 Constant 4 @8",
             "24 PopN 1 @9",
             "26 TryEnd 0 @9",
             "27 TryEnd 0 @10",
             "28 Nil 0 @11",
             "29 Return 0 @11",
-        ], rendered);
+        ], pin.Instructions);
+        Assert.Equal(["0: int 1", "1: int 111", "2: int 222", "3: int 111", "4: int 222"], pin.Constants);
+        Assert.Equal("2,2,3,3,5,5,6,6,7,7,8,8,9,9,9,3,5,5,6,6,7,7,8,8,9,9,9,10,11,11", pin.Lines);
         Assert.Equal([
             "2..16 finally 16 base 0 end 27",
             "6..10 finally 10 base 1 end 14",
             "18..22 finally 22 base 0 end 26",
-        ], regions);
+        ], pin.Regions);
     }
 
-    /// <summary>Renders one instruction as <c>offset op arg @line</c>, with an int
-    /// constant's value in place of its pool index.</summary>
-    private static string Render(Chunk chunk, Instr i) {
-        string arg = i.Op is OpCode.Constant or OpCode.ConstantLong && chunk.ReadConstant(i.Arg).IsInt
-            ? $"={chunk.ReadConstant(i.Arg).AsInt()}"
-            : i.Arg.ToString(System.Globalization.CultureInfo.InvariantCulture);
-        return $"{i.Offset} {i.Op} {arg} @{chunk.GetLine(i.Offset)}";
+    [Fact]
+    public void Break_CrossingFinallyHoldingTryFinally_EmitsPinnedBytecode() {
+        Pinned pin = Pin(CompileSource("""
+            while (true) {
+                try {
+                    break
+                } finally {
+                    try {
+                        y := 111
+                    } finally {
+                        z := 222
+                    }
+                }
+            }
+            """));
+
+        // The break's copy of the finally (6..16) holds the nested try as region 1, then
+        // the break jumps past the loop's back-edge to 35, where the loop's exit lands too.
+        Assert.Equal([
+            "0 True 0 @1",
+            "1 JumpIfFalse 31 ->35 @1",
+            "4 TryBegin 0 @2",
+            "6 TryBegin 1 @5",
+            "8 Constant 0 @6",
+            "10 PopN 1 @7",
+            "12 Constant 1 @8",
+            "14 PopN 1 @9",
+            "16 TryEnd 0 @9",
+            "17 Jump 15 ->35 @3",
+            "20 TryBegin 2 @5",
+            "22 Constant 2 @6",
+            "24 PopN 1 @7",
+            "26 Constant 3 @8",
+            "28 PopN 1 @9",
+            "30 TryEnd 0 @9",
+            "31 TryEnd 0 @10",
+            "32 Loop 35 ->0 @1",
+            "35 Return 0 @11",
+        ], pin.Instructions);
+        Assert.Equal(["0: int 111", "1: int 222", "2: int 111", "3: int 222"], pin.Constants);
+        Assert.Equal("1,1,1,1,2,2,5,5,6,6,7,7,8,8,9,9,9,3,3,3,5,5,6,6,7,7,8,8,9,9,9,10,1,1,1,11", pin.Lines);
+        Assert.Equal([
+            "6..20 finally 20 base 0 end 31",
+            "8..12 finally 12 base 0 end 16",
+            "22..26 finally 26 base 0 end 30",
+        ], pin.Regions);
+    }
+
+    [Fact]
+    public void Continue_CrossingFinallyHoldingTryFinally_EmitsPinnedBytecode() {
+        Pinned pin = Pin(CompileSource("""
+            while (true) {
+                try {
+                    continue
+                } finally {
+                    try {
+                        y := 111
+                    } finally {
+                        z := 222
+                    }
+                }
+            }
+            """));
+
+        // The continue's copy of the finally (6..16) holds the nested try as region 1, then
+        // the continue loops back to the condition at 0, as the loop's own back-edge does.
+        Assert.Equal([
+            "0 True 0 @1",
+            "1 JumpIfFalse 31 ->35 @1",
+            "4 TryBegin 0 @2",
+            "6 TryBegin 1 @5",
+            "8 Constant 0 @6",
+            "10 PopN 1 @7",
+            "12 Constant 1 @8",
+            "14 PopN 1 @9",
+            "16 TryEnd 0 @9",
+            "17 Loop 20 ->0 @3",
+            "20 TryBegin 2 @5",
+            "22 Constant 2 @6",
+            "24 PopN 1 @7",
+            "26 Constant 3 @8",
+            "28 PopN 1 @9",
+            "30 TryEnd 0 @9",
+            "31 TryEnd 0 @10",
+            "32 Loop 35 ->0 @1",
+            "35 Return 0 @11",
+        ], pin.Instructions);
+        Assert.Equal(["0: int 111", "1: int 222", "2: int 111", "3: int 222"], pin.Constants);
+        Assert.Equal("1,1,1,1,2,2,5,5,6,6,7,7,8,8,9,9,9,3,3,3,5,5,6,6,7,7,8,8,9,9,9,10,1,1,1,11", pin.Lines);
+        Assert.Equal([
+            "6..20 finally 20 base 0 end 31",
+            "8..12 finally 12 base 0 end 16",
+            "22..26 finally 26 base 0 end 30",
+        ], pin.Regions);
+    }
+
+    /// <summary>
+    /// A chunk's whole compiled contract, rendered for exact comparison: every instruction
+    /// (offset, opcode, raw operand, a jump's resolved target and its line), the constant
+    /// pool, the line of every byte and every try region.
+    /// </summary>
+    private sealed record Pinned(string[] Instructions, string[] Constants, string Lines, string[] Regions);
+
+    private static Pinned Pin(Chunk chunk) {
+        string[] instructions = [.. Decode(chunk).Select(i => {
+            string target = i.Op switch {
+                OpCode.Jump or OpCode.JumpIfFalse or OpCode.JumpIfTrue => $" ->{JumpTarget(i)}",
+                OpCode.Loop => $" ->{i.Offset + 3 - i.Arg}",
+                _ => "",
+            };
+            return $"{i.Offset} {i.Op} {i.Arg}{target} @{chunk.GetLine(i.Offset)}";
+        })];
+        string[] constants = [.. Enumerable.Range(0, chunk.ConstantCount).Select(c => {
+            GrobValue v = chunk.ReadConstant(c);
+            return v.IsInt ? $"{c}: int {v.AsInt()}" : $"{c}: {v.Kind}";
+        })];
+        string lines = string.Join(",", Enumerable.Range(0, chunk.Count).Select(chunk.GetLine));
+        string[] regions = [.. Enumerable.Range(0, chunk.TryRegionCount).Select(r => {
+            TryRegion t = chunk.GetTryRegion(r);
+            return $"{t.StartOffset}..{t.EndOffset} finally {t.FinallyOffset} base {t.BaseSlot} end {t.TryEndOffset}";
+        })];
+        return new Pinned(instructions, constants, lines, regions);
     }
 
     [Fact]
