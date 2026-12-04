@@ -473,6 +473,131 @@ public sealed class TypeCheckerCollectionAssignmentTests {
             """);
 
     // -----------------------------------------------------------------------
+    // A function declared above an annotated global collection reads its element type
+    // -----------------------------------------------------------------------
+
+    // Phase 1.5 gives an annotated global array the annotation's element type, so a function
+    // declared above it reads `xs[0]` as a `string`, as it does when `xs` comes first
+    // (#281 review, finding 11; D-464).
+    [Fact]
+    public void GlobalAnnotatedArray_FunctionDeclaredAboveReadsAnElement_IsTypedByTheAnnotation() =>
+        AssertSingleError("""
+            fn early(): int {
+                return xs[0] + 1
+            }
+            xs: string[] := ["a"]
+            """, "E0002", 2, 12);
+
+    [Fact]
+    public void GlobalAnnotatedArray_FunctionDeclaredAboveReadsAnElementAsItsType_IsAccepted() =>
+        AssertNoErrors("""
+            fn early(): string {
+                return xs[0] + "b"
+            }
+            xs: string[] := ["a"]
+            """);
+
+    [Fact]
+    public void GlobalReadonlyAnnotatedArray_FunctionDeclaredAboveReadsAnElement_IsTypedByTheAnnotation() =>
+        AssertSingleError("""
+            fn early(): int {
+                return xs[0] + 1
+            }
+            readonly xs: string[] := ["a"]
+            """, "E0002", 2, 12);
+
+    [Fact]
+    public void GlobalNullableAnnotatedArray_FunctionDeclaredAboveReadsAnElement_IsTypedByTheAnnotation() =>
+        AssertSingleError("""
+            fn early(): int {
+                return xs[0] + 1
+            }
+            xs: string[]? := ["a"]
+            """, "E0002", 2, 12);
+
+    // An element of an array of functions carries the annotation's shape: a call through it
+    // with a `string` is E0004 at the argument, and with an `int` it is an `int`.
+    [Fact]
+    public void GlobalAnnotatedArrayOfFunctions_FunctionDeclaredAboveCallsAnElementWithAString_IsE0004() =>
+        AssertSingleError("""
+            fn early(): int {
+                return fs[0]("bad")
+            }
+            inc: fn(int): int := (n) => n + 1
+            fs: (fn(int): int)[] := [inc]
+            """, "E0004", 2, 18);
+
+    [Fact]
+    public void GlobalAnnotatedArrayOfFunctions_FunctionDeclaredAboveCallsAnElementWithAnInt_IsAccepted() =>
+        AssertNoErrors("""
+            fn early(): int {
+                return fs[0](2)
+            }
+            inc: fn(int): int := (n) => n + 1
+            fs: (fn(int): int)[] := [inc]
+            """);
+
+    // A nested array carries its inner element type to every depth.
+    [Fact]
+    public void GlobalAnnotatedNestedArray_FunctionDeclaredAboveReadsAnInnerElement_IsTypedByTheAnnotation() =>
+        AssertSingleError("""
+            fn early(): int {
+                return xss[0][0] + 1
+            }
+            xss: string[][] := [["a"]]
+            """, "E0002", 2, 12);
+
+    [Fact]
+    public void GlobalAnnotatedNestedArray_FunctionDeclaredAboveReturnsAnInnerElement_IsAccepted() =>
+        AssertNoErrors("""
+            fn early(): int {
+                return xss[0][0]
+            }
+            xss: int[][] := [[1]]
+            """);
+
+    // A struct element carries its type's name, so its fields are known.
+    [Fact]
+    public void GlobalAnnotatedStructArray_FunctionDeclaredAboveReadsAMissingField_IsE1002() =>
+        AssertSingleError("""
+            type P { x: int }
+            fn early(): int {
+                return ps[0].y
+            }
+            ps: P[] := [P { x: 1 }]
+            """, "E1002", 3, 12);
+
+    [Fact]
+    public void GlobalAnnotatedStructArray_FunctionDeclaredAboveReadsAField_IsAccepted() =>
+        AssertNoErrors("""
+            type P { x: int }
+            fn early(): int {
+                return ps[0].x
+            }
+            ps: P[] := [P { x: 1 }]
+            """);
+
+    // The map's route already carried the value type, an array value's element type
+    // included; pinned beside the array's.
+    [Fact]
+    public void GlobalAnnotatedMapOfArrays_FunctionDeclaredAboveReadsAnInnerElement_IsTypedByTheAnnotation() =>
+        AssertSingleError("""
+            fn early(): string {
+                return m["k"][0]
+            }
+            m: map<string, int[]> := map<string, int[]>{ "k": [1] }
+            """, "E0005", 2, 12);
+
+    [Fact]
+    public void GlobalAnnotatedMapOfArrays_FunctionDeclaredAboveReadsAnInnerElementAsItsType_IsAccepted() =>
+        AssertNoErrors("""
+            fn early(): int {
+                return m["k"][0] + 1
+            }
+            m: map<string, int[]> := map<string, int[]>{ "k": [1] }
+            """);
+
+    // -----------------------------------------------------------------------
     // What still passes
     // -----------------------------------------------------------------------
 

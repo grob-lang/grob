@@ -158,9 +158,55 @@ public sealed class CollectionAssignmentTests {
             print(xs[0])
             """, "E0001", 2, 6);
 
+    // #281's review, finding 11: a function declared above an annotated global array read
+    // no element type and stopped with `GrobValue kind mismatch: expected Int, actual
+    // String` (D-464).
+    [Fact]
+    public void Finding11_FunctionDeclaredAboveAnnotatedGlobalArray_IsRefusedAtCompileTime() =>
+        AssertRefused("""
+            fn early(): int {
+                return xs[0] + 1
+            }
+            xs: string[] := ["a"]
+            print(early())
+            """, "E0002", 2, 12);
+
+    [Fact]
+    public void Finding11_FunctionDeclaredAboveAnnotatedGlobalArrayOfFunctions_IsRefusedAtCompileTime() =>
+        AssertRefused("""
+            fn early(): int {
+                return fs[0]("bad")
+            }
+            inc: fn(int): int := (n) => n + 1
+            fs: (fn(int): int)[] := [inc]
+            print(early())
+            """, "E0004", 2, 18);
+
     // -----------------------------------------------------------------------
     // The same-typed forms run
     // -----------------------------------------------------------------------
+
+    [Fact]
+    public void Finding11_FunctionDeclaredAboveAnnotatedGlobalArrayReadAsItsType_Runs() =>
+        AssertRuns("""
+            fn early(): string {
+                return xs[0] + "b"
+            }
+            xs: string[] := ["a"]
+            print(early())
+            """, "ab");
+
+    // Refused before the fix for an `unknown` return, a well-typed program.
+    [Fact]
+    public void Finding11_FunctionDeclaredAboveAnnotatedGlobalArrayOfFunctionsCalledWithAnInt_Runs() =>
+        AssertRuns("""
+            fn early(): int {
+                return fs[0](2)
+            }
+            inc: fn(int): int := (n) => n + 1
+            fs: (fn(int): int)[] := [inc]
+            print(early())
+            """, "3");
 
     [Fact]
     public void SameTypedArrayMapAndFunctionArrayAssignments_Run() =>

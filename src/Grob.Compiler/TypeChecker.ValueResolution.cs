@@ -189,7 +189,13 @@ public sealed partial class TypeChecker {
         if (annotated == GrobType.Unknown) return (initType, new(MapDescriptor: initMapDesc));
         if (initType == GrobType.Error) return (GrobType.Error, default);
 
+        // An array annotation carries its element type, a struct's name, a function's shape and
+        // a nested array's own element at every depth, as pass 2 resolves it, so a function
+        // declared above the binding reads `xs[0]` as the annotation's element (D-464).
         SymbolTypeIdentity identity = new(FunctionDescriptor: desc,
+                                          ArrayDescriptor: annotation is ArrayTypeRef arrayRef
+                                              ? ResolveArrayElementDescriptor(arrayRef.ElementType)
+                                              : null,
                                           MapDescriptor: ResolveMapValueDescriptor(annotation) ?? initMapDesc);
         if (initType == GrobType.Unknown) return (annotated, identity);
         if (TypesAreAssignable(initType, annotated)) return (annotated, identity);
