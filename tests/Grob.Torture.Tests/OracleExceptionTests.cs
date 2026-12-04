@@ -102,6 +102,7 @@ public sealed class OracleExceptionTests {
         // R-96 pinned this signature until D-465 closed it: the lambda's int is widened.
         OracleResult result = new Oracle(Budget).Run("k: fn(): float := () => 1\nprint(k() / 2)\n");
 
+        Assert.Equal(OutcomeKind.Clean, result.Outcome);
         Assert.Empty(result.Findings);
     }
 

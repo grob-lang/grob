@@ -468,6 +468,40 @@ public sealed class TypeCheckerFunctionTypeInvarianceTests {
             h: fn(): float := g()[0]
             """);
 
+    // A block lambda whose results mix an array literal of lambdas with other values: the
+    // literal takes the element type, and each other result is checked as itself.
+    [Theory]
+    [InlineData("g: fn(int): (fn(): float)[] := (x) => {\n    if (true) {\n        return x\n    }\n    [() => 1]\n}")]
+    [InlineData("xs: (fn(): float)[] := [() => 1.5]\ng: fn(): (fn(): float)[] := () => {\n    if (true) {\n        return xs\n    }\n    [() => 1]\n}")]
+    [InlineData("g: fn(): (fn(): float)[]? := () => {\n    if (true) {\n        return nil\n    }\n    [() => 1]\n}")]
+    [InlineData("g: fn(): (fn(): float)[][] := () => [[() => 1]]")]
+    [InlineData("h: fn(): float := () => 2.5\ng: fn(): (fn(): float)[] := () => [h]")]
+    public void Binding_LambdaArrayResultsBesideOtherResults_AreAccepted(string source) =>
+        AssertNoErrors(source);
+
+    [Fact]
+    public void Binding_LambdaArrayResultBesideNilForANonNullableArrayReturn_IsE0001() =>
+        AssertSingleError("""
+            g: fn(): (fn(): float)[] := () => {
+                if (true) {
+                    return nil
+                }
+                [() => 1]
+            }
+            """, "E0001", 1, 29);
+
+    [Fact]
+    public void Binding_LambdaArrayResultBesideAHeldArrayThatDoesNotFit_IsE0001() =>
+        AssertSingleError("""
+            ys := [() => 1]
+            g: fn(): (fn(): float)[] := () => {
+                if (true) {
+                    return ys
+                }
+                [() => 1]
+            }
+            """, "E0001", 2, 29);
+
     [Fact]
     public void Binding_LambdaReturningAHeldArrayOfLambdasToAFloatReturnArray_IsE0001() =>
         AssertSingleError("""
