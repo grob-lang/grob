@@ -2675,7 +2675,9 @@ public sealed partial class TypeChecker {
     /// cref="VisitIdentifier"/>) a bare reference with no call at all — is <see
     /// cref="ErrorCatalog.E1004"/>, the same code the namespace-as-value arm there already
     /// uses for the identical shape of mistake: a compile-time-only construct referenced
-    /// where a value is expected.
+    /// where a value is expected. An <c>exit</c> argument that is not an <c>int</c> is <see
+    /// cref="ErrorCatalog.E0004"/> (<see cref="CheckExitArgumentType"/>, R-92), reported
+    /// alongside the value-position diagnostic when both apply, as the arity one is.
     /// </summary>
     private GrobType CheckPrintExitCall(
             CallExpr node, IdentifierExpr callee, GrobType[] argTypes, bool isStatementPositionCall) {
@@ -2691,6 +2693,10 @@ public sealed partial class TypeChecker {
                 node.Range);
         }
 
+        if (name == "exit" && !namesRefused && arityOk && argTypes.Length == 1) {
+            CheckExitArgumentType(node, argTypes[0]);
+        }
+
         if (!isStatementPositionCall) {
             EmitError(ErrorCatalog.E1004,
                 $"'{name}(...)' cannot be used as a value; it is only valid as a standalone statement.",
@@ -2700,6 +2706,22 @@ public sealed partial class TypeChecker {
 
         node.IsVoidReturn = true;
         return GrobType.Unknown;
+    }
+
+    /// <summary>
+    /// <c>exit</c>'s one parameter is an <c>int</c> (R-92, D-468): any other argument type is
+    /// <see cref="ErrorCatalog.E0004"/> at the argument, in <see cref="CheckInputCall"/>'s
+    /// wording, instead of the VM's kind-mismatch fault when the <c>Exit</c> opcode pops it.
+    /// An <see cref="GrobType.Error"/> argument is suppressed (one diagnostic per root cause)
+    /// and an <see cref="GrobType.Unknown"/> one is accepted, as member-method checks accept
+    /// it. <c>int?</c> is refused like any <c>int</c> parameter; a narrowed one is <c>int</c>.
+    /// </summary>
+    private void CheckExitArgumentType(CallExpr node, GrobType argType) {
+        if (argType == GrobType.Error || argType == GrobType.Unknown) return;
+        if (TypesAreAssignable(argType, GrobType.Int)) return;
+        EmitError(ErrorCatalog.E0004,
+            $"Argument 1 to 'exit' has type '{TypeName(argType)}', which is not assignable to parameter of type 'int'.",
+            node.Arguments[0].Value.Range);
     }
 
     // -----------------------------------------------------------------------

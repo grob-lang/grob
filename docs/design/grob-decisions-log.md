@@ -464,6 +464,7 @@ ubiquity not quality. Python owns education but is dynamically typed. Grob targe
 | D-465 | December 2026 | Compiler — type checker, bytecode emission; Deferred Work Register | **A lambda written at a site typed with a function type takes that type, and every other function value is compared invariantly.** Where a lambda literal is the value at a binding's annotation, an assignment, an argument, a struct field, a parameter default, a return or a store into a typed array or map of functions, its results are checked once against the type's return by the value rules and the lambda becomes that type; `LambdaExpr.WidensResultToFloat` has the compiler widen an `int` result in the lambda's chunk, so `k: fn(): float := () => 1` gives `1.0`. By Chris's rulings an array's element type stays invariant when lambdas give it (D-351), so `ys: (fn(): float)[] := xs` after `xs := [() => 1]` is E0001, and a lambda with no typed site has its body's return, compared invariantly as a declared function's is (D-461 Decision 1), so `k := () => 1` then `h: fn(): float := k` is E0001. `ReturnIsInferred`, `AfterAssigning` and the binding and store provenance are gone. Supersedes D-461 Decision 2 and its amendment and D-463 Decision 5. R-96 and R-108 closed, R-110 narrowed, R-113 filed for a lambda in a ternary's or switch's arm or beside another in an array literal. Count unchanged at 122. |
 | D-466 | December 2026 | Tooling — CI, pre-push gate | **A pull request's changed paths choose how much of CI and the pre-push gate it runs.** `tooling/change-tiers.json` names two lists and `tooling/classify-changes.ps1` applies them: tier `docs`, documents a test or tool reads (`docs/design/*.md`, `docs/wiki/**`, `docs/errors/**`, `README.md`), builds and runs every test but skips the format check, the SBOM and Sonar; tier `inert`, prose nothing reads (`docs/dev/`, `docs/prompts/`, `prompts/`, hand-offs, `.claude/`, `CLAUDE.md`, `AGENTS.md` and the like), skips the build and tests too; any other path is `full`. In CI a push to `main` is always `full`. The classifier fails open, and the required checks always report: Build & Test and Format Check skip steps, not jobs, since a matrix job skipped by a job-level `if` never reports under its legs' names. The pre-push coverage gate skips an `inert` push, classifying the whole branch from its merge base with `origin/main`. `ChangeTierTests` guards the lists against the tracked tree. Rejected: workflow-level `paths-ignore`, a filtered test subset for `docs`, `dorny/paths-filter` and a C# classifier. No error code; count unchanged at 122. |
 | D-467 | December 2026 | Compiler — bytecode emission, exception handling; Deferred Work Register | **An early exit that crosses a `finally` holding a `try`/`finally` compiles, and runs that `try` once where the copy completes.** A `return`, `break` or `continue` compiles a copy of each `finally` it crosses (D-275), and `VisitReturn` and `EmitCrossedFinallies` walked the enclosing contexts while the copy's nested `try` pushed and popped its own on the same stack, stopping the compile with E9001. Both walk a snapshot now; the push and pop are balanced, and E2207 keeps any exit inside the copy from reading the walk. Each copy of the nested `try` is a region of its own, and runs once where the copy completes. A `throw` from an early exit's copy of a `finally` reaches the same `try`'s `catch` and runs the `finally` again, which predates this and is filed as R-114. Rejected: walking the stack by index. R-81 closed. No opcode or code; count unchanged at 122. |
+| D-468 | December 2026 | Compiler — type checker; Deferred Work Register | **`exit`'s argument must be an `int`.** `CheckExitArgumentType` reports E0004 at the argument, in `input`'s wording, when its type is not assignable to `int`: `exit("s")`, `exit(nil)`, `exit(1.5)` and `exit(true)` no longer reach the VM's kind-mismatch fault. An errored argument is skipped, a wrong count in statement position is E0003 alone, and a call in value position with a wrong argument type or count reports E0004 or E0003, then E1004, and one with a valid argument, `y := exit(1)`, reports E1004 alone. By Chris's rulings an `unknown`-typed argument is accepted, so `["a"].each(x => exit(x))` still reaches the VM and stays with R-63 and R-89, and `int?` is refused like any `int` parameter, so a non-nil `int?` that ran is now E0004, while a narrowed one compiles. Refines D-110. R-92 closed. No error code; count unchanged at 122. |
 
 ---
 
@@ -20261,6 +20262,72 @@ above the parked return value) and D-457 (a region's `TryEnd`).
 
 ---
 
+### D-468 — `exit`'s argument must be an `int`; R-92 closed (December 2026)
+
+Area: Compiler — type checker; Deferred Work Register
+Supersedes: none
+Superseded by: none
+Refines: D-110
+
+**A bug fix with no opcode, no code, no token, no AST node and no grammar production**; the
+count stays at 122. D-110 gives `exit(n)` an exit code and says nothing of the argument's type; this
+entry fixes it as `int`, which the documents' examples of `exit` pass, R-92's own reproducers
+aside, and which the `Exit` opcode already assumes. Chris ruled the two forks below in this session.
+
+**The defect.** R-92: `exit("s")`, `exit(nil)`, `exit(1.5)` and `exit(true)` type-checked and
+stopped with an internal error, `GrobValue kind mismatch: expected Int, actual String` and its
+kin, measured through `grob run` at `3dd32fb` (R-92's row). `CheckPrintExitCall` checked the
+named arguments (E0011), the count (E0003) and a use as a value (E1004), and never the argument's
+type, so the VM's `Pop().AsInt()` in the `Exit` arm was the first check. The crash oracle's
+`replace-value` operator, which changes an `exit` argument, found it (D-451).
+
+**Decision 1 — an argument that is not an `int` is E0004 at the argument.** A new
+`CheckExitArgumentType` runs from `CheckPrintExitCall` when the callee is `exit`, no name was
+refused, the count is right and one argument is present. It reports E0004 when the argument's
+type is not assignable to `int`, in `CheckInputCall`'s wording: `Argument 1 to 'exit' has type
+'string', which is not assignable to parameter of type 'int'`, located at the argument's range.
+An `Error`-typed argument is skipped, so `exit(undefinedName)` is the one E1001. A wrong count
+in statement position reports E0003 alone, since the check does not run; in value position E0003
+is followed by E1004. A call in value position, `y := exit("s")`,
+reports E0004 at the argument and then E1004 at the call, as `y := exit(1, 2)` reports E0003 and
+then E1004 by the same path; with a valid argument, `y := exit(1)` reports E1004 alone. No
+compiler or VM change: a program that reaches the compiler has no argument (`exit()`, compiled as
+a constant `0`), an `int` argument or, under Decision 2, an argument of unknown type.
+
+**Decision 2 — an `unknown`-typed argument is accepted** (Chris's ruling). It is the permissive
+rule member-method checks use, and `[1, 2].each(x => exit(x))` keeps running: it exits with `1`,
+measured through `grob run` on this branch. The checker cannot know the type, so a non-`int` value
+there still reaches the VM: `["a"].each(x => exit(x))` stops with `GrobValue kind mismatch:
+expected Int, actual String`, measured on this branch, because the lambda's parameter is
+`unknown`. That crash stays with R-63 (an operand of unknown type is assumed to have a type) and
+R-89 (an array's elements are `unknown` where no type reaches them); this entry does not close
+either, and R-63's done-when now names this reproducer, so R-63 cannot close while it still
+stops with an internal error.
+
+**Decision 3 — `int?` is refused like any `int` parameter** (Chris's ruling). `n: int? := 3`
+then `exit(n)` is E0004, `Argument 1 to 'exit' has type 'int?'`, at `n`. **A program that ran is
+now refused**: one whose `int?` argument held a value at run time exited with it. A narrowed one
+is an `int`: `if (n != nil) { exit(n) }` compiles and exits with `3`, measured on this branch,
+since the narrowing reaches the argument.
+
+**Rejected.** Registering a `FunctionSignature` for `exit` (R-56): it would name the parameter and
+bind by name, but it moves `exit` onto the native-call path, which D-381 keeps it off, and R-56
+owns that question. Coercing a `float` or a `string` at run time: the typed opcodes rule out a
+check there, and `exit(1.5)` has no defined code.
+
+**Measured.** `TypeCheckerPrintExitTests` asserts the code, line, column and message for each of
+the four reproducers, `int?`, the narrowed `int?`, an errored argument, two arguments, an
+`unknown`-typed argument and the value position. `ExitCodeTests` asserts exit code 2, stderr's
+first line and the location through the CLI, and `OracleOutcomeTests` that each reproducer is a
+`Diagnostics` outcome with no finding. No `known-findings.json` entry records a signature this
+removes.
+
+**Docs in this commit.** `grob-stdlib-reference.md`'s `exit()` section names the parameter's type.
+
+Cites D-381 (the print and exit checks), D-451 (the crash oracle) and D-110 (the built-in).
+
+---
+
 
 ## Post-MVP Decisions
 
@@ -20490,7 +20557,12 @@ _(Full detail in `grob-vm-architecture.md`)_
 ---
 
 _This document is the authoritative decisions record for Grob._
-_December 2026 — D-467 added, with a source change. **An early exit that crosses a `finally` holding a `try`/`finally`_
+_December 2026 — D-468 added, with a source change. **`exit`'s argument must be an `int`**: any other known type is E0004_
+_at the argument, so `exit("s")`, `exit(nil)`, `exit(1.5)` and `exit(true)` no longer stop in the VM with a kind_
+_mismatch. By Chris's rulings an `unknown`-typed argument is accepted, and stays with R-63 and R-89 where it_
+_reaches the VM, and `int?` is refused like any `int` parameter, a narrowed one excepted. R-92 closed. Refines D-110._
+_Count unchanged at 122._
+_Previous: December 2026 — D-467 added, with a source change. **An early exit that crosses a `finally` holding a `try`/`finally`_
 _compiles, and runs that `try` once where the copy completes**: `VisitReturn` and `EmitCrossedFinallies` walk the enclosing `finally`_
 _contexts over a snapshot, so the nested `try`'s own push and pop no longer stop the compile with E9001; the_
 _nested `try` runs once where the copy completes. R-81 closed for `return`, `break` and `continue`; R-114 filed_, a `throw` from an early exit's copy of a `finally`_

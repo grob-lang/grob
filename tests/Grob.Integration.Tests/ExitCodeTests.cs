@@ -72,6 +72,27 @@ public sealed class ExitCodeTests {
         Assert.Equal(string.Empty, stderr);
     }
 
+    // R-92 (D-468): a non-int exit argument is a compile-time E0004 at the argument, not an
+    // internal kind-mismatch fault from the VM.
+    [Theory]
+    [InlineData("exit(\"s\")\n", "string")]
+    [InlineData("exit(nil)\n", "nil")]
+    [InlineData("exit(1.5)\n", "float")]
+    [InlineData("exit(true)\n", "bool")]
+    public void ScriptExit_NonIntArgument_IsE0004AndExitsTwo(string source, string typeName) {
+        (string stdout, string stderr, int exitCode) = RunScript(source);
+
+        Assert.Equal(2, exitCode);
+        Assert.Equal(string.Empty, stdout);
+        string[] lines = stderr.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        Assert.Equal(
+            $"error[E0004]: Argument 1 to 'exit' has type '{typeName}', which is not assignable to parameter of type 'int'.",
+            lines[0]);
+        // Start is the argument (line 1, column 6); a point range prints without an end.
+        Assert.Matches(@"\.grob:1:6(-1:\d+)?$", lines[1]);
+        Assert.DoesNotContain("kind mismatch", stderr, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void UnknownCommand_ExitsThree() {
         (_, _, int exitCode) = Run(["frobnicate"]);
