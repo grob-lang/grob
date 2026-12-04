@@ -20271,8 +20271,8 @@ Refines: D-110
 
 **A bug fix with no opcode, no code, no token, no AST node and no grammar production**; the
 count stays at 122. D-110 gives `exit(n)` an exit code and says nothing of the argument's type; this
-entry fixes it as `int`, which the documents' examples all use and the `Exit` opcode already
-assumes. Chris ruled the two forks below in this session.
+entry fixes it as `int`, which the documents' examples of `exit` pass, R-92's own reproducers
+aside, and which the `Exit` opcode already assumes. Chris ruled the two forks below in this session.
 
 **The defect.** R-92: `exit("s")`, `exit(nil)`, `exit(1.5)` and `exit(true)` type-checked and
 stopped with an internal error, `GrobValue kind mismatch: expected Int, actual String` and its
