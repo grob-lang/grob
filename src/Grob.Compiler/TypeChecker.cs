@@ -268,6 +268,20 @@ public sealed partial class TypeChecker : AstVisitor<GrobType> {
     private readonly Dictionary<MemberAccessExpr, FunctionTypeDescriptor> _memberAccessFunctionDescriptors =
         new(ReferenceEqualityComparer.Instance);
 
+    // _builtInPropertyReceivers records, for a property read that resolved against a built-in
+    // receiver (the properties of an array, a string and a map: length, isEmpty, keys,
+    // values), the receiver's type as the checker's diagnostics spell it. The property is
+    // computed by the VM, so an assignment to it has no field to write: ReportReadonlyMemberTarget
+    // consults this to report E0204 (R-104, D-469), as it does for a named type's property
+    // (D-440). Keyed by reference identity, matching the dictionaries above.
+    private readonly Dictionary<MemberAccessExpr, string> _builtInPropertyReceivers =
+        new(ReferenceEqualityComparer.Instance);
+
+    // The spellings the E1002 messages already use for an array and a map receiver; the
+    // element and value types are not carried to the diagnostic.
+    private const string ArrayReceiverName = "T[]";
+    private const string MapReceiverName = "map<string, V>";
+
     // -----------------------------------------------------------------------
     // Flow-sensitive narrowing (Sprint 5 Increment E; §6, §19.1 narrowing rule).
     //
