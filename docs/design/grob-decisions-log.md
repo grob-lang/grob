@@ -470,6 +470,7 @@ ubiquity not quality. Python owns education but is dynamically typed. Grob targe
 | D-471 | December 2026 | Compiler — type checker; Deferred Work Register | **A member on a value of function type is E1002.** A member call, a property read, an optional-chain read or call on a nullable function and a member assignment on a function-typed binding, parameter, struct field or lambda binding report E1002, `Type 'fn' has no member 'x'. A function value has no properties or methods.`, where they type-checked and stopped the VM with `opcode GetProperty … on receiver of kind Function not yet implemented`. The call arm precedes the named-argument refusal, so `h.frobnicate(a: 1)` is E1002 alone. The column is the receiver's, as at every other E1002 site, not the member's as the row said. By Chris's ruling a receiver of unknown type stays permissive, `nil` and `void` receivers are not widened in, and a declared function used as a value, `h := g` and `addOne.length`, stays as it was because R-82 types it `unknown`; R-82's row and done-when carry those two cases. Supersedes D-377 in part: its re-anchor of `PlainDot_DoesNotEmitIsNilOrJumps` onto a function-typed receiver, called terminal, moves to a user-struct field. R-67 closed. No error code; count unchanged at 122. |
 | D-472 | December 2026 | Compiler — bytecode emission; VM — exception unwinding; Core — handler table; Deferred Work Register | **A `throw` from an early exit's copy of a `finally` leaves every `try` the exit has left.** An early exit leaves each `try` it crosses where that `try`'s `finally` copy begins, or where the next copy outward begins for a catch-only `try`; from there to the transfer the `try` neither catches a `throw` nor runs its `finally` again, and a `try` inside the copied `finally` or one further out may catch it (D-275's replacement of the transfer in flight). `TryRegion` gains `ExitRanges` of `TryExitRange` stretches, empty by default; the compiler's `_openTries`, one entry per `try`, and `EmitExitCopies`, shared by `return`, `break` and `continue`, record them; the VM's `InnermostRegionBelow` skips a region whose stretches hold the throw's position, a callee's throw included. Rejected: jump stubs that emit each copy outside its region, and a marking opcode. Refines D-275, D-457 and D-467. R-114 closed. No opcode or code; count unchanged at 122. |
 | D-473 | December 2026 | Compiler — type checker, constant folding; Error codes; Deferred Work Register | **A constant whose fold faults is E0207; an index on a value with no index is E0018, and an index of the wrong kind is E0001 or E0104.** The checker folds each `const` with the `ConstantFolder` the compiler inlines it with, and a fold that overflows an `int` or divides an `int` or a `float` by zero is E0207 at the operation, where the compiler stopped with an internal error or folded to Infinity or NaN. The folder widens an `int` beside a `float` and compares `==` by IEEE 754, as at run time. `VisitIndex`, which every form of an index resolves through, refuses a receiver of a known type other than an array or a map with E0018, a nullable array or map or a `nil` receiver with E0101 unless narrowed, and an array index other than `int` or a map key other than `string` with E0001, or E0104 when nullable; an unknown receiver or index is not checked. Rejected: reusing the runtime codes, folding E0207 into E0205 and E0018 into E0001. Refines D-273, D-278, D-289, D-293 and D-448. R-68, R-75 and R-93 closed; R-76 extended. Count 122 → 124. |
+| D-474 | December 2026 | Documentation — learning path; Testing — public samples gate; Tooling — change tiers; Strategy — agentic development; Deferred Work Register | **The learning path, by owner decision**: a quick start, an ordered path of lessons and an agent track under `docs/learn/`, authorised by `grob-learning-path.md`. **Teach what runs**: every `grob` block there passes the public-samples gate, extended by R-122; a written lesson carries no excused and no `blocked-by` block. **Placeholders**: a page with `status: placeholder`, `waits-for:` its register row and `needs:` the unbuilt namespaces it waits for, holding complete blocks of the code it will teach, excused only for those namespaces or, where it needs none, blocked only by its own row; the gate fails one whose blocks all run, and one with no block save the tooling lesson. The agent track has no placeholders. Rows, not a sprint token, because `blocked-by` names an open row. **One source**: the agent track is cut from the path's gated examples and is the source of R-50's skill and OQ-020's kit. Docs platform not decided. Refines D-430, D-434, D-444 and D-466. Files R-115 to R-123; refines R-50; annotates OQ-020. No source change; count unchanged at 124. |
 
 ---
 
@@ -20777,6 +20778,65 @@ D-448 (E0017, the callee's counterpart) and ADR-0014 (the category scheme).
 
 ---
 
+### D-474 — The learning path: a quick start, lessons and an agent track under `docs/learn/`, teaching only what runs (December 2026)
+
+Area: Documentation — learning path; Testing — public samples gate; Tooling — change tiers; Strategy — agentic development; Deferred Work Register
+Supersedes: none
+Superseded by: none
+Refines: D-430, D-434, D-444, D-466
+
+**The decision, by owner decision.** Teaching material for Grob is written alongside the
+build, under `docs/learn/`, and authorised by `grob-learning-path.md`. Three tracks: a
+one-page quick start and an ordered path of lessons for people, and an agent track for
+agent harnesses. The agent track is cut from the same gated examples as the path, not
+written as a second tutorial. Claude drafts each lesson; Chris works it through against a
+release binary as its first learner, and a lesson that does not carry him through an
+exercise is edited.
+
+**Teach what runs.** Every `grob` block under `docs/learn/` passes the public-samples gate,
+which R-122 extends there; until it does, no `grob` block is committed under
+`docs/learn/`. A written lesson carries no excused and no `blocked-by` block.
+
+**Placeholders.** A lesson whose feature is not built is a page with front matter
+`status: placeholder` and `waits-for:` its register row, one paragraph saying what it will
+teach and at least one complete `grob` block of the code it will teach. Each block carries
+the class the gate gives it today: excused under D-430 Decision 3 where it uses an unbuilt
+core module or plugin namespace, `blocked-by=` its row otherwise. A page waits in one way:
+where its front matter `needs` names namespaces, every block is excused for those alone
+and carries no `blocked-by`; where `needs` is empty, every block carries `blocked-by=` the
+page's own row. An example mixing in another unbuilt feature therefore cannot keep the page
+waiting after its own lands; two unbuilt grammar features in one blocked block are the
+residue the guard cannot see, kept out by review. The gate fails a
+placeholder page that has blocks but none excused or blocked, so a placeholder cannot
+outlive its feature, and a placeholder page with no block. The tooling lesson is the one
+exception, named in the guard's closed list, since its subject is the CLI; Sprint 12 owns
+it by its row. The agent track has no placeholder pages: a translation pair or idiom that
+needs an unbuilt module is written with that module's lesson, under R-115 to R-117.
+
+**Why rows and not a sprint token.** `blocked-by` names an open register row and the gate
+refuses anything else. Each placeholder therefore has a row, R-115 to R-121, closed by the
+change that writes its lesson. Rejected: teaching the gate a sprint token such as
+`blocked-by=S-9C`, a second tracking scheme with no closing decision to check against.
+`blocked-by` alone was also not enough: a block using `fs`, `json`, `csv` or `process`
+passes today as excused, so `blocked-by` on it fails at once. The placeholder guard reads
+the page, not the block.
+
+**Downstream.** R-50's scripting skill takes its examples from `docs/learn/agents/`, and
+OQ-020's context kit is cut from it: this settles the kit's source of truth, leaving its
+budget, format and `grob new` scaffold open. The docs platform is not decided; the front
+matter is portable. The tutor `grob-personality-identity.md` parks stays parked.
+
+**Rows.** Files R-115 to R-121, one per placeholder lesson (files, processes, JSON and CSV,
+script parameters, imports and plugins, tooling, the file organiser), R-122 for the gate
+and R-123 for the quick start and lessons 1 to 9. Refines R-50's completion criterion.
+Annotates OQ-020. No source change; count unchanged at 124.
+
+Cites D-430 (the gate and its excused namespaces), D-434 and OQ-020 (the kit), D-441 (two
+audiences), D-442 (both platforms), D-444 and R-50 (the agent-scripting interlude) and
+D-466 (change tiers).
+
+---
+
 
 ## Post-MVP Decisions
 
@@ -20987,6 +21047,7 @@ _(Full detail in `grob-vm-architecture.md`)_
 | `grob-open-questions.md`                             | Open and resolved design questions with full rationale                                                 |
 | `grob-tooling-strategy.md`                           | LSP, syntax highlighting, VS Code extension — phased plan                                              |
 | `grob-agentic-strategy.md`                           | Agentic development strategy — diagnostics contract, context kit, trust modes, benchmark (D-434)       |
+| `grob-learning-path.md`                              | Learning path — quick start, lessons, agent track and the placeholder rule under `docs/learn/` (D-474) |
 | `grob-error-codes.md`                                | Error-code registry — every code, its category and its stability (ADR-0017)                            |
 | `grob-formatter-specification.md`                    | `grob fmt` specification — layout rules, §3.5's trailing-comma constructs                              |
 | `grob-grobc-format.md`                               | `.grobc` compiled-bytecode format — the wire contract `OpCode` is held to (ADR-0013)                   |
@@ -21006,7 +21067,13 @@ _(Full detail in `grob-vm-architecture.md`)_
 ---
 
 _This document is the authoritative decisions record for Grob._
-_December 2026 — D-473 added, with a source change._
+_December 2026 — D-474 added, documentation only. **The learning path**: a quick start, an ordered path of_
+_lessons and an agent track under `docs/learn/`, authorised by `grob-learning-path.md`, teaching only what the_
+_public-samples gate runs. A placeholder page names its register row and the namespaces it needs, and fails the_
+_gate once it has blocks but none excused or blocked, or has no block at all, the tooling lesson alone excepted. The_
+_agent track is the source of R-50's skill and OQ-020's kit. R-115 to R-123 filed, R-50_
+_refined, OQ-020 annotated. Count unchanged at 124._
+_Previous: December 2026 — D-473 added, with a source change._
 _**A constant whose fold faults is E0207, and an index the VM cannot perform is refused at compile time when the_
 _receiver's and the index's types are known**: the checker_
 _folds each `const` with the folder the compiler uses, reporting an `int` overflow or a zero divisor of either kind at_

@@ -88,6 +88,7 @@ historical sketches are listed at the end of this section under
 | How is performance measured and gated?                                                                                | `grob-benchmarking-strategy.md`                              |
 | How is the implementation attacked with hostile input?                                                                | `grob-adversarial-testing-strategy.md`                       |
 | How is AI-assisted development run? Trust modes?                                                                      | `grob-agentic-strategy.md`                                   |
+| How is Grob taught? What goes in `docs/learn/`? What is a placeholder lesson?                                         | `grob-learning-path.md`                                      |
 | What is the coverage scope and floor?                                                                                 | ADR-0018, D-328, `docs/dev/coverage-policy.md`               |
 
 When the question doesn't fit the table, default to:
