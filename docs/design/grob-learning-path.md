@@ -78,6 +78,8 @@ Until R-122 lands, no `grob` block is committed under `docs/learn/`.
 A part of the path whose feature is not built is a placeholder page. It has:
 
 - front matter `status: placeholder` and `waits-for: R-###`, naming its register row;
+- front matter `needs:`, listing the unbuilt namespaces the lesson waits for, such as
+  `[fs]` or `[json, csv]`, and empty where it waits for no namespace;
 - a heading and one paragraph saying what the lesson will teach;
 - at least one `grob` block of the code the lesson will teach, each a complete
   program, never `fragment`.
@@ -86,6 +88,12 @@ Each block carries the class the gate gives it today. A block that uses a core m
 not yet built (`fs`, `json`, `csv`, `process`) or a plugin namespace is excused under
 D-430 Decision 3 and needs no marker. A block that fails for another reason, such as
 a `param` declaration before Sprint 10, carries `blocked-by=` its row.
+
+**A placeholder waits only for its own feature.** A block on a placeholder page may be
+excused only for a namespace in the page's `needs`, and may carry `blocked-by=` only
+the page's own `waits-for` row. A *Files* example that also reads JSON would otherwise
+stay excused for `json` after `fs` lands, and the placeholder would outlive its
+feature.
 
 **A placeholder cannot outlive its feature.** The gate fails a placeholder page that
 has blocks but none excused or blocked: what it waits for has landed, so the lesson is
@@ -143,7 +151,7 @@ docs/learn/
 ```
 
 Each page is plain Markdown with front matter: `title`, `sidebar_position` and, on a
-placeholder, `status` and `waits-for`. The front matter is portable to Docusaurus or
+placeholder, `status`, `waits-for` and `needs`. The front matter is portable to Docusaurus or
 any other renderer; the docs platform is not decided by D-474.
 
 -----
@@ -264,9 +272,12 @@ R-122 is the increment that makes these rules enforceable:
 - a guard fails a placeholder page that has blocks but none excused or blocked; a
   placeholder page with no block, save the tooling lesson, the one entry in the
   guard's closed list; a placeholder page with no `waits-for` or one naming a row
-  that is not open; and a written page carrying an excused or `blocked-by` block;
+  that is not open; a block on a placeholder page excused for a namespace outside the
+  page's `needs`, or carrying `blocked-by=` a row other than its `waits-for`; and a
+  written page carrying an excused or `blocked-by` block;
 - tests show the tooling placeholder passing with no block while any other
-  placeholder with no block, or with blocks that all run, fails.
+  placeholder with no block, or with blocks that all run, fails, and a *Files*
+  placeholder failing when one of its blocks is excused for `json`.
 
 -----
 
