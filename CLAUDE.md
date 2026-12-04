@@ -131,7 +131,9 @@ Chris.**
   stage runs `tooling/coverage-gate.ps1` — `dotnet test` with coverlet's OpenCover
   collector — failing the push if overall line coverage drops below 80% (a coarse
   local proxy for SonarCloud's new-code floor, ratcheting up; distinct from the 90%
-  line-coverage bar above). Every clone runs `pre-commit install` once.
+  line-coverage bar above). It skips a push that changes only prose nothing reads, and CI
+  likewise skips work by change tier (D-466, `docs/dev/change-tiers.md`). Every clone runs
+  `pre-commit install` once.
 - **CodeRabbit** is the in-loop pre-PR reviewer (a deliberate step before the
   PR is opened). The `grob-reviewer` subagent is an optional self-review pass
   before it, and `grob-design-reviewer` audits the corpus; neither replaces
