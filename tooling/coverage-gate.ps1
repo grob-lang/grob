@@ -84,6 +84,8 @@ try {
     # SonarCloud actually measures.  Include must name the CLI assembly
     # explicitly ('grob', OutputType=Exe) because coverlet may miss
     # non-standard Exe assembly names without an explicit Include pattern.
+    # Sonar's tooling/**/*.ps1 exclusion (D-466) needs no entry here: coverlet
+    # never instruments a script.
     $include = "[grob]*,[Grob.*]*"
     $excludeByFile = "**/Grob.Cli/Program.cs,**/Grob.Lsp/Program.cs"
 

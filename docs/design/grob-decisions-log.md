@@ -20162,6 +20162,13 @@ review). Every git call that lists paths, the two diffs and the guards' `ls-file
 `-c core.quotePath=false`: git otherwise quotes a path with a non-ASCII character, which the
 patterns and the guards' prefix checks would pass over (found by the review of PR #286).
 
+**Coverage of the scripts.** SonarCloud counted the new PowerShell lines as uncovered, and
+coverlet instruments .NET only, so its new-code gate read 0%. By Chris's ruling,
+`tooling/**/*.ps1` joins `sonar.coverage.exclusions`, with its entry in
+`docs/dev/coverage-policy.md`: the classifier is tested end to end through `pwsh` by
+`ChangeTierTests`, no Grob logic may live in a script, and the scripts stay in scope for issue
+detection. Refines D-328's scope, which names .NET projects only.
+
 **Required checks keep reporting.** `main` requires `Build & Test (ubuntu-latest)`,
 `Build & Test (windows-latest)` and `Format Check`. A matrix job skipped by a job-level `if`
 never expands its matrix, so its legs never report under those names and the pull request waits

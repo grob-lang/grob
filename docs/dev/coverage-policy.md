@@ -61,6 +61,24 @@ tests cover entry-point wiring in its real configuration.
 **Size constraint:** Same as `Grob.Cli/Program.cs`. Anything beyond instantiating
 the host must move into `Grob.Lsp` proper and remain in scope for coverage.
 
+### `tooling/**/*.ps1`
+
+**Reason:** PowerShell tooling scripts, among them the change-tier classifier
+(`classify-changes.ps1`, D-466), the pre-push gate (`coverage-gate.ps1`) and the prose
+check. coverlet instruments .NET assemblies only, so no line of a script can ever read as
+covered, and SonarCloud would count every new line as uncovered.
+
+**How it is tested:** a script that decides what runs is tested end to end from xUnit, which
+starts `pwsh` with the script and asserts its output: `ChangeTierTests` in
+`Grob.Consistency.Tests` covers the classifier's tiers, its fail-open paths and its lists
+against the tracked tree. The pre-push gate's own skip is checked by hand on pushed ranges,
+as D-466 records.
+
+**Scope limit:** the exclusion covers PowerShell under `tooling/` only. No Grob compiler,
+runtime or standard-library logic lives in a script; anything a test should measure belongs
+in a .NET project, where it stays in scope. The scripts remain in scope for SonarCloud's issue
+detection.
+
 ---
 
 ## What is _not_ excluded
@@ -111,8 +129,11 @@ The SonarScanner for .NET does not use `sonar-project.properties`; exclusion
 patterns must be passed as `/d:` arguments to `dotnet sonarscanner begin`:
 
 ```yaml
-/d:sonar.coverage.exclusions="**/Grob.Cli/Program.cs,**/Grob.Lsp/Program.cs"
+/d:sonar.coverage.exclusions="**/Grob.Cli/Program.cs,**/Grob.Lsp/Program.cs,**/bench/**,tooling/**/*.ps1"
 ```
+
+The PowerShell exclusion has no `[ExcludeFromCodeCoverage]` counterpart: the attribute is a
+.NET one, and coverlet never instruments a script.
 
 `sonar.coverage.exclusions` removes the files from coverage measurement only —
 they remain in scope for issue detection, code smells, and duplication analysis.
