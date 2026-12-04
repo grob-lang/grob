@@ -467,6 +467,7 @@ ubiquity not quality. Python owns education but is dynamically typed. Grob targe
 | D-468 | December 2026 | Compiler — type checker; Deferred Work Register | **`exit`'s argument must be an `int`.** `CheckExitArgumentType` reports E0004 at the argument, in `input`'s wording, when its type is not assignable to `int`: `exit("s")`, `exit(nil)`, `exit(1.5)` and `exit(true)` no longer reach the VM's kind-mismatch fault. An errored argument is skipped, a wrong count in statement position is E0003 alone, and a call in value position with a wrong argument type or count reports E0004 or E0003, then E1004, and one with a valid argument, `y := exit(1)`, reports E1004 alone. By Chris's rulings an `unknown`-typed argument is accepted, so `["a"].each(x => exit(x))` still reaches the VM and stays with R-63 and R-89, and `int?` is refused like any `int` parameter, so a non-nil `int?` that ran is now E0004, while a narrowed one compiles. Refines D-110. R-92 closed. No error code; count unchanged at 122. |
 | D-469 | December 2026 | VM — member assignment; Compiler — type checker; Deferred Work Register | **Assigning a member of `nil` raises E5201, and assigning a property of a built-in type is E0204.** The VM's `SetProperty` has the `IsNil` arm `GetProperty` has, so `c := nil` then `c.x = 5` raises E5201 as a catchable `NilError` where it stopped with an internal error, and the two arms share one message. By Chris's ruling E0204 covers every built-in property, `length` and `isEmpty` of an array and of a string and `length`, `isEmpty`, `keys` and `values` of a map, by `=`, `+=` and `++`/`--`: each property resolver records its receiver and `ReportReadonlyMemberTarget` reports `'length' is a read-only property of 'T[]'` at the target's line and column, after a `readonly` root and a named type's property. A built-in property assigned through a receiver of unknown type still stops the VM; R-76 now names it. Refines D-440. R-84 and R-104 closed. No error code; count unchanged at 122. |
 | D-470 | December 2026 | Compiler — type checker, bytecode emission; Deferred Work Register | **A `?.` call or property read on a primitive receiver keeps the primitive rewrite, wrapped in a nil guard.** `ns: string? := "ab"` then `ns?.padLeft(5)` stopped the VM with `opcode GetProperty 'padLeft' on receiver of kind String not yet implemented`, because D-400 and D-403 held that a nullable primitive receiver never takes the primitive rewrite and cleared the checker's native name, sending it to a `GetProperty` that has no primitive arm (D-066 forbids one). The checker now keeps the name, and the compiler emits `GetGlobal <native>`, the receiver, `IsNil`, `JumpIfTrue`, `Pop`, the bound arguments with defaults filled, `Call n+1` and `Jump`, then on the nil path `PopN 3` and `Nil`: the native sits under the receiver because the VM calls the callee pushed first, and a nil receiver does not evaluate the arguments. A property read is the same with `Call 1`. The guard keys on `?.`, so a non-nullable receiver's `s?.upper()` also carries one that never fires, as a struct's does. Named-type, array and map receivers keep `GetProperty`. Supersedes D-400 and D-403 in part. R-66 closed; the four R-66 entries leave the oracle's `known-findings.json`. No opcode, no code; count unchanged at 122. |
+| D-471 | December 2026 | Compiler — type checker; Deferred Work Register | **A member on a value of function type is E1002.** A member call, a property read, an optional-chain read or call on a nullable function and a member assignment on a function-typed binding, parameter, struct field or lambda binding report E1002, `Type 'fn' has no member 'x'. A function value has no properties or methods.`, where they type-checked and stopped the VM with `opcode GetProperty … on receiver of kind Function not yet implemented`. The call arm precedes the named-argument refusal, so `h.frobnicate(a: 1)` is E1002 alone. The column is the receiver's, as at every other E1002 site, not the member's as the row said. By Chris's ruling a receiver of unknown type stays permissive, `nil` and `void` receivers are not widened in, and a declared function used as a value, `h := g` and `addOne.length`, stays as it was because R-82 types it `unknown`; R-82's row and done-when carry those two cases. Supersedes D-377 in part: its re-anchor of `PlainDot_DoesNotEmitIsNilOrJumps` onto a function-typed receiver, called terminal, moves to a user-struct field. R-67 closed. No error code; count unchanged at 122. |
 
 ---
 
@@ -7517,7 +7518,7 @@ increment closes).
 
 Area: Type system / Compiler / VM — map query member surface
 Supersedes: none
-Superseded by: none
+Superseded by: D-471 (in part — a member on a value of function type is E1002, no longer the checker's terminal permissive fall-through)
 Refines: D-374, D-376
 
 Builds the six non-mutating `map<K, V>` members `grob-type-registry.md` had advertised
@@ -20507,6 +20508,88 @@ oracle), D-420 (the register) and D-308 (no new code).
 
 ---
 
+### D-471 — A member on a value of function type is E1002; R-67 closed for function-typed receivers and its residue moved to R-82 (December 2026)
+
+Area: Compiler — type checker; Deferred Work Register
+Supersedes: D-377 (in part — a function-typed receiver leaves the permissive fall-through D-377 called terminal)
+Superseded by: none
+
+**A bug fix with no opcode, no code, no token, no AST node and no grammar production**; E1002 is
+the code the row named and the count stays at 122. Chris ruled the scope below in this session.
+
+**The defect.** R-67: `DispatchMemberAccessCall` had no arm for a receiver whose type is known and
+has no member surface, so a member call on a function value fell to the permissive `Unknown`
+result, and `DispatchMemberAccessProperty` did the same for a property read. The checker accepted
+the program and the VM stopped with `internal error: opcode GetProperty 'frobnicate' on receiver of
+kind Function not yet implemented`. A member assignment, `h.x = 1`, took the property path and
+stopped the VM with `SetProperty` on a function.
+
+**Decision 1 — every member on a function type is E1002.** `DispatchMemberAccessCall` and
+`DispatchMemberAccessProperty` each gain an arm for `GrobType.Function`, both calling one helper,
+`ReportFunctionValueHasNoMember`, so the two word the diagnostic alike: `Type 'fn' has no member
+'frobnicate'. A function value has no properties or methods.` The first sentence is the form every
+other E1002 site uses; the second says why, since a script's author has no field to look for. The
+call arm sits ahead of `RefuseNamedArgumentsTo`, so `h.frobnicate(a: 1)` is E1002 alone and not
+also E0011: a name has nothing to bind to on a member that does not exist, which is the rule
+D-448's struct arm applies. A nullable function reaches the arms through `?.` and the underlying
+type, as every nullable receiver does (D-402, D-403), so `hn?.frobnicate(1)` and `hn?.length` are
+E1002; a plain `.` on one, `hn.length`, is refused earlier with E0101 and never reaches them. A
+member assignment reaches the property arm through `VisitMemberAccess`, so `h.x = 1` and
+`h.x += 1` are E1002 with no change to the assignment code. `grob-type-registry.md` records
+function types as memberless ("Members. None."), which is why the arm is unconditional.
+
+**Decision 2 — the column is the receiver's, not the member's.** The row's done-when says "at the
+member". Every existing E1002 site raises it at the member access's range, which starts at the
+receiver (`b.frobnicate` on a `bool` reports the column of `b`), and `CallOnStructNamingNoField_
+NamedArgument_IsE1002Only` pins that. This change follows those sites, so the one code does not
+point at two places. The tests assert the receiver's column, for example column 6 for
+`x := h.frobnicate(1)`.
+
+**Decision 3 — the scope is function-typed receivers, by Chris's ruling.** A function-typed
+binding, parameter, struct field and lambda binding is E1002, and so is a `?.` read or call on an
+`fn?` value (a plain `.` on one stays E0101, and a `?.` assignment target stays E0206, R-71). A receiver of unknown
+type stays permissive, as the row asks, and `nil` and `void` receivers are not widened in. The
+row's own reproducer, `h := g` with `g` a declared function, and `addOne.length` on a declared
+function stay as they were, because R-82 types a declared function used as a value `unknown`, so
+the receiver is not of known type; measured through `grob run` with this change in place, both
+still stop with the internal error above. R-82's row and its done-when now carry the two cases.
+
+**D-377's anchor moves.** D-377 re-anchored `CompilerNullableTests.PlainDot_DoesNotEmitIsNilOrJumps`
+onto a function-typed receiver and called that move terminal, on the ground that function types
+are permanently memberless. That ground held; the conclusion that the fall-through would keep
+serving `Function` did not, since memberless means every member is undefined, which is E1002. The
+test's `f.member` on a `fn` is now E1002 and the test failed, the one failure in `Grob.Compiler.Tests`, so it moves to
+a non-nullable user-struct field, `p.x`, which emits a plain `GetProperty`; it now asserts that
+opcode as well as the absence of `IsNil` and `JumpIfTrue`; the test's decoder now gives
+`NewStruct` its one-byte operand, so the struct fixture decodes in step. This entry supersedes
+D-377 in part, its terminal claim only, and D-377's `Superseded by` line says so.
+
+**Tests.** `TypeCheckerFunctionTypeTests` gains ten, each asserting code, message, line and column:
+a member call on a function-typed binding, with the receiver's `ResolvedType` and `Declaration`
+asserted non-null (the section 3.1.1 invariant), with a named argument (E1002 only), on a
+parameter and on a lambda binding; a property read; `?.` on a nullable function, call and read; a
+function-typed struct field, call and read; a member assignment and a compound assignment; and an
+untyped lambda parameter's member call and read, which report nothing. `FunctionValueMemberTests`
+in `Grob.Integration.Tests` runs a reproducer per form to E1002 with line, column and exit code
+`2`, and a function value called and passed as before. Red, as seen: the nine refusals failed in
+`Grob.Compiler.Tests` for the right reasons (no diagnostic, `E0011` for the named argument and
+`E0005` for a `return` of the unreported member's result), and with the production change stashed
+five of the six integration tests failed.
+
+**Measured.** `dotnet test Grob.slnx` passes with every test project green, the crash oracle's
+slice included: `known-findings.json` holds no entry for this row, so none is removed. The changed
+production lines of `TypeChecker.Expressions.cs` are covered, both branches of each new arm, by the
+cobertura reports of the run.
+
+**Spec edits in this commit.** `grob-open-questions.md`: R-67 closed, R-82's row and done-when
+carry the declared-function cases.
+
+Cites D-377 (the terminal claim this supersedes in part), D-402 and D-403 (nullable receivers dispatch through
+the underlying type), D-448 (the struct arm's named-argument rule), D-451 (the oracle that found
+the row), D-420 (the register) and D-308 (no new code).
+
+---
+
 
 ## Post-MVP Decisions
 
@@ -20736,7 +20819,14 @@ _(Full detail in `grob-vm-architecture.md`)_
 ---
 
 _This document is the authoritative decisions record for Grob._
-_December 2026 — D-470 added, with a source change. **A `?.` call or property read on a primitive receiver keeps the_
+_December 2026 — D-471 added, with a source change. **A member on a value of function type is E1002**: a call, a_
+_property read, an optional-chain read or call and an assignment on a function-typed binding, parameter, field or lambda_
+_binding report `Type 'fn' has no member 'x'`, at the receiver's column as every E1002 site does, where they stopped_
+_the VM; a named argument gives E1002 alone. A receiver of unknown type stays permissive, and a declared function_
+_used as a value stays so until R-82 types it, by Chris's ruling. D-377's terminal re-anchor of_
+_`PlainDot_DoesNotEmitIsNilOrJumps` moves onto a user-struct field; D-377 superseded in part. R-67 closed, R-82_
+_extended. Count unchanged at 122._
+_Previous: December 2026 — D-470 added, with a source change. **A `?.` call or property read on a primitive receiver keeps the_
 _primitive rewrite, wrapped in a nil guard**: `ns?.padLeft(5)` on a non-nil `string?` prints `   ab` and a nil `ns`_
 _gives `nil`, for `string?`, `int?`, `float?` and `bool?`, where it faulted the VM on a `GetProperty` no primitive has._
 _The checker keeps the native name; the compiler emits `IsNil`, `JumpIfTrue`, the call and, on the nil path, `PopN 3`_
