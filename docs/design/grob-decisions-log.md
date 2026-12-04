@@ -20663,6 +20663,10 @@ throw, a `return` from a `catch` and D-467's nested form throwing. Each failed b
 compiler change, printing a `catch` that should not run and the `finally` more than once.
 `TryExitRangeTests` covers the bounds.
 
+**Spec in this commit.** `grob-language-fundamentals.md` §27, the authority for `finally`'s
+semantics, now says under "Exception inside `finally`" that a `finally` run for an early exit
+which throws leaves its `try` the same way, past that `try`'s own `catch`.
+
 R-114 closed. Cites D-275 (`finally` and the early-exit copies), D-457 (a region's `TryEnd`,
 unchanged), D-467 (the snapshot walk this generalises) and ADR-0013 (the opcode set left closed).
 
@@ -20897,11 +20901,12 @@ _(Full detail in `grob-vm-architecture.md`)_
 ---
 
 _This document is the authoritative decisions record for Grob._
-_December 2026 — D-472 added, with a source change. **A `throw` from an early exit's copy of a `finally` leaves every_
-_`try` the exit has left**: each crossed `try` records the stretch from where the exit leaves it to the transfer as a_
-_`TryExitRange` on `TryRegion.ExitRanges`, and the VM's handler walk skips a region whose stretches hold the throw,_
-_so the `try`'s own `catch` no longer takes it and its `finally` no longer runs twice. R-114 closed. Count unchanged_
-_at 122._
+_December 2026 — D-472 added, with a source change._
+_**A `throw` from an early exit's copy of a `finally` leaves every `try` the exit has left**: each crossed `try`_
+_with code after its leave point records that stretch, up to the transfer, as a `TryExitRange` on_
+_`TryRegion.ExitRanges`, and the VM's handler walk skips a region whose stretches hold the throw, so the `try`'s_
+_own `catch` no longer takes it and its `finally` no longer runs twice. `grob-language-fundamentals.md` §27 states_
+_the early-exit case. R-114 closed. Count unchanged at 122._
 _Previous: December 2026 — D-471 added, with a source change. **A member on a value of function type is E1002**: a call, a_
 _property read, an optional-chain read or call and an assignment on a function-typed binding, parameter, field or lambda_
 _binding report `Type 'fn' has no member 'x'`, at the receiver's column as every E1002 site does, where they stopped_
