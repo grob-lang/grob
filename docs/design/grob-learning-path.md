@@ -77,7 +77,8 @@ Until R-122 lands, no `grob` block is committed under `docs/learn/`.
 
 A part of the path whose feature is not built is a placeholder page. It has:
 
-- front matter `status: placeholder` and `waits-for: R-###`, naming its register row;
+- front matter `status: placeholder` and `waits-for: R-###`, naming its own register
+  row: the open row whose completion criterion names the page's path;
 - front matter `needs:`, listing the unbuilt namespaces the lesson waits for, such as
   `[fs]` or `[json, csv]`, and empty where it waits for no namespace;
 - a heading and one paragraph saying what the lesson will teach;
@@ -271,13 +272,14 @@ R-122 is the increment that makes these rules enforceable:
   lesson edit runs the build and tests;
 - a guard fails a placeholder page that has blocks but none excused or blocked; a
   placeholder page with no block, save the tooling lesson, the one entry in the
-  guard's closed list; a placeholder page with no `waits-for` or one naming a row
-  that is not open; a block on a placeholder page excused for a namespace outside the
+  guard's closed list; a placeholder page with no `waits-for`, or one naming a row
+  other than the open row whose completion criterion names the page's path; a block on a placeholder page excused for a namespace outside the
   page's `needs`, or carrying `blocked-by=` a row other than its `waits-for`; and a
   written page carrying an excused or `blocked-by` block;
 - tests show the tooling placeholder passing with no block while any other
   placeholder with no block, or with blocks that all run, fails, and a *Files*
-  placeholder failing when one of its blocks is excused for `json`.
+  placeholder failing when one of its blocks is excused for `json`, or when it waits
+  for R-116, an open row that is not its own.
 
 -----
 
