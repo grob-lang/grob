@@ -52,9 +52,10 @@ public sealed class Symbol {
     /// <see cref="GrobType.NullableFunction"/>, carries the structural descriptor
     /// (parameter types and return type). <see langword="null"/> for all other types
     /// and for <c>fn</c> declarations, whose return type is tracked separately in
-    /// the type-checker's return-type stack (D-326).
+    /// the type-checker's return-type stack (D-326). The checker replaces it, never edits
+    /// the descriptor, when an assignment ends the binding's inferred return (D-461).
     /// </summary>
-    public FunctionTypeDescriptor? FunctionDescriptor { get; init; }
+    public FunctionTypeDescriptor? FunctionDescriptor { get; internal set; }
 
     /// <summary>
     /// When <see cref="Type"/> is <see cref="GrobType.Struct"/> or
@@ -80,9 +81,11 @@ public sealed class Symbol {
     /// onto the symbol) and for a <c>:=</c>-inferred or explicitly annotated array local or
     /// field, whose element shape is resolved from the initialiser expression or the
     /// annotation itself. <see langword="null"/> when the element type could not be
-    /// determined (an empty literal with no annotation stays permissive elsewhere).
+    /// determined (an empty literal with no annotation stays permissive elsewhere). The
+    /// checker replaces it, never edits the descriptor, when a store into an element ends
+    /// the inferred return of a function element's shape (D-463).
     /// </summary>
-    public ArrayTypeDescriptor? ArrayDescriptor { get; init; }
+    public ArrayTypeDescriptor? ArrayDescriptor { get; internal set; }
 
     /// <summary>
     /// When <see cref="Type"/> is <see cref="GrobType.Map"/>, carries the map's value-type
@@ -94,7 +97,8 @@ public sealed class Symbol {
     /// or explicitly annotated map local, whose value shape is resolved from the initialiser
     /// expression or the annotation itself. <see langword="null"/> when the value type could
     /// not be determined (a bare <c>map</c> annotation with no type arguments stays permissive
-    /// elsewhere, mirroring the array analogue).
+    /// elsewhere, mirroring the array analogue). Replaced as <see cref="ArrayDescriptor"/> is
+    /// when a store into a value ends a function value's inferred return (D-463).
     /// </summary>
-    public MapTypeDescriptor? MapDescriptor { get; init; }
+    public MapTypeDescriptor? MapDescriptor { get; internal set; }
 }

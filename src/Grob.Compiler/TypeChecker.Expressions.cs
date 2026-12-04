@@ -644,8 +644,10 @@ public sealed partial class TypeChecker {
     /// whose function type the checker tracks (D-362), including a struct field declared
     /// with one (D-448), has its arguments checked against that type and resolves its
     /// return type, so GetExprType can pick the right typed opcode when the call is an
-    /// arithmetic operand. Any other callee, such as an array element, is unchecked (R-57)
-    /// and resolves to <see cref="GrobType.Unknown"/>.
+    /// arithmetic operand, as does an element of an array or a value of a map whose
+    /// function type the collection records (D-463). Any other callee, such as a named
+    /// function held in a binding, is unchecked (R-57) and resolves to
+    /// <see cref="GrobType.Unknown"/>.
     /// </summary>
     private GrobType CheckFunctionValueCall(CallExpr node, GrobType calleeType, GrobType[] argTypes) {
         if (calleeType == GrobType.Error) {
@@ -674,6 +676,15 @@ public sealed partial class TypeChecker {
         }
         if (calleeDescriptor.ReturnDescriptor is { } returnDescriptor) {
             _callResultDescriptors[node] = returnDescriptor;
+        }
+        // D-463: a struct or array return carries its identity to the call's result, so a
+        // field read on it resolves and an element read out of it has its type, as a direct
+        // call's result does.
+        if (calleeDescriptor.ReturnIdentity?.NamedTypeName is { } returnStructName) {
+            _callResultStructNames[node] = returnStructName;
+        }
+        if (calleeDescriptor.ReturnIdentity?.ArrayDescriptor is { } returnArrayDescriptor) {
+            _callResultArrayDescriptors[node] = returnArrayDescriptor;
         }
         // '?.' gives nil when the field holds nil, so the call's result may be nil too.
         GrobType returnType = mayBeNil
@@ -768,9 +779,9 @@ public sealed partial class TypeChecker {
     /// then each argument's type (E0004), descending into a function-typed parameter's
     /// shape. A function type has no defaults, so the count must match exactly. An
     /// <see cref="GrobType.Unknown"/> on either side is permissive, and an argument that
-    /// already errored is not reported again. A function type records an array
-    /// parameter's kind but not its element type, and a struct parameter not by name, so
-    /// neither is compared here (R-57).
+    /// already errored is not reported again. An array parameter's element type, a map
+    /// parameter's value type and a struct parameter's name are compared too, since the
+    /// function type records them (D-463).
     /// </summary>
     private void CheckFunctionValueArguments(CallExpr node, FunctionTypeDescriptor descriptor, GrobType[] argTypes) {
         string? calleeName = FunctionValueName(node.Callee);
@@ -791,7 +802,7 @@ public sealed partial class TypeChecker {
             if (paramType == GrobType.Unknown || argType is GrobType.Unknown or GrobType.Error) continue;
 
             Expression argExpr = node.Arguments[i].Value;
-            if (!TypesAreAssignable(argType, paramType, InitialiserDescriptor(argExpr), descriptor.ParameterDescriptorAt(i))) {
+            if (!IsFunctionValueArgumentCompatible(argType, argExpr, descriptor, i)) {
                 EmitError(ErrorCatalog.E0004,
                     $"Argument {i + 1} to {callee} has type '{TypeName(argType)}', which is not assignable to parameter type '{TypeName(paramType)}'.",
                     argExpr.Range);
@@ -802,6 +813,32 @@ public sealed partial class TypeChecker {
             }
         }
         RecordArgumentWidening(node, widen);
+    }
+
+    /// <summary>
+    /// Whether one argument of a call through a function value fits the parameter at
+    /// <paramref name="index"/>: its kind, with a function-typed parameter's shape, then an
+    /// array parameter's element type, a map parameter's value type and a struct parameter's
+    /// name, which the function type records (D-463). A direct call checks the array and
+    /// the struct (<see cref="CheckBoundArgumentType"/>) but not yet the map, which R-101
+    /// records.
+    /// </summary>
+    private bool IsFunctionValueArgumentCompatible(
+            GrobType argType, Expression argExpr, FunctionTypeDescriptor descriptor, int index) {
+        GrobType paramType = descriptor.ParameterTypes[index];
+        if (!TypesAreAssignable(argType, paramType, InitialiserDescriptor(argExpr), descriptor.ParameterDescriptorAt(index))) {
+            return false;
+        }
+        PositionIdentity? identity = descriptor.ParameterIdentityAt(index);
+        if (paramType is GrobType.Array or GrobType.NullableArray &&
+                !ArrayElementAssignable(ArrayDescriptorOf(argExpr), identity?.ArrayDescriptor)) {
+            return false;
+        }
+        if (paramType is GrobType.Map or GrobType.NullableMap &&
+                !MapValueAssignable(MapDescriptorOf(argExpr), identity?.MapDescriptor)) {
+            return false;
+        }
+        return !IsStructNominalMismatch(paramType, identity?.NamedTypeName, argExpr);
     }
 
     /// <summary>
@@ -1154,9 +1191,10 @@ public sealed partial class TypeChecker {
     /// they are not the shape to copy). A receiver whose descriptor is unavailable (an
     /// untyped or externally-sourced array) stays permissive at
     /// <see cref="GrobType.Unknown"/>, matching every other missing-descriptor
-    /// fallback in this file. When the element itself is a named struct or a nested
-    /// array, its name/nested descriptor is threaded through <c>_callResultStructNames</c>/
-    /// <c>_callResultArrayDescriptors</c> — the same side channels
+    /// fallback in this file. When the element itself is a named struct, a nested array or
+    /// a function (D-463), its name, nested descriptor or shape is threaded through
+    /// <c>_callResultStructNames</c>/<c>_callResultArrayDescriptors</c>/<c>_callResultDescriptors</c>
+    /// — the same side channels
     /// <see cref="ValidatePrimitiveMemberCall"/> already populates for <c>split()</c> —
     /// so a chained access on the result (<c>arr.first()?.year</c>) resolves further
     /// rather than regressing to <see cref="GrobType.Unknown"/>.
@@ -1176,6 +1214,9 @@ public sealed partial class TypeChecker {
         }
         if (descriptor?.ElementArrayDescriptor is ArrayTypeDescriptor elementArrayDescriptor) {
             _callResultArrayDescriptors[node] = elementArrayDescriptor;
+        }
+        if (descriptor?.ElementFunctionDescriptor is FunctionTypeDescriptor elementFunctionDescriptor) {
+            _callResultDescriptors[node] = elementFunctionDescriptor;
         }
         node.ResolvedReturnType = resultType;
         return resultType;
@@ -1217,13 +1258,16 @@ public sealed partial class TypeChecker {
     /// argument's struct name via <see cref="IsStructNominalMismatch"/>, and a nested-
     /// array element (int[][]) checks descriptor identity via
     /// <see cref="ArrayElementAssignable"/>, mirroring the typed-function-argument checks.
+    /// Returns whether the argument is accepted.
     /// </summary>
-    private void CheckArrayElementArgument(
+    private bool CheckArrayElementArgument(
             MemberAccessExpr memberAccess, GrobType argType, Expression argExpr, ArrayTypeDescriptor? descriptor) {
         if (descriptor is null || argType == GrobType.Error || argType == GrobType.Unknown) {
-            return;
+            return true;
         }
-        bool compatible = TypesAreAssignable(argType, descriptor.ElementKind);
+        // A function element takes only a function of the shape the array records, where
+        // both shapes are tracked (D-463).
+        bool compatible = IsAssignableToElementShape(argType, argExpr, descriptor.ElementKind, descriptor.ElementFunctionDescriptor);
         // Nested-array element identity (D-351): the flat GrobType.Array tag does not
         // distinguish int[][] from string[][], so int[][].contains(string[]) must be
         // rejected — mirroring the typed-function array-argument check (CheckArgument).
@@ -1244,6 +1288,23 @@ public sealed partial class TypeChecker {
                 $"Argument to '{memberAccess.Member}' has type '{argDisplay}', which is not assignable to element type '{elementDisplay}'.",
                 argExpr.Range);
         }
+        return compatible;
+    }
+
+    /// <summary>
+    /// Checks the value <c>append</c> or <c>insert</c> stores, as
+    /// <see cref="CheckArrayElementArgument"/> does, and records an accepted store's effect
+    /// on the array's function shape (D-463). <paramref name="indexAccepted"/> is whether
+    /// <c>insert</c>'s index was accepted: a store refused for its index is refused all the
+    /// same and records nothing, though its value is still checked.
+    /// </summary>
+    private void StoreArrayElementArgument(
+            MemberAccessExpr memberAccess, GrobType argType, Expression argExpr, ArrayTypeDescriptor? descriptor,
+            bool indexAccepted = true) {
+        // The value is checked first, so a refused index does not skip its diagnostic.
+        if (CheckArrayElementArgument(memberAccess, argType, argExpr, descriptor) && indexAccepted) {
+            RecordStoredFunctionProvenance(memberAccess.Target, argExpr);
+        }
     }
 
     /// <summary>
@@ -1251,15 +1312,19 @@ public sealed partial class TypeChecker {
     /// parameter, Sprint 9 Increment C0a-2, D-373) is <c>int</c> — E0004 if not. Unlike
     /// <see cref="CheckArrayElementArgument"/>, this is never descriptor-dependent: an
     /// <c>index: int</c> parameter's type is always statically known regardless of the
-    /// receiver's element type.
+    /// receiver's element type. Returns whether the argument is accepted, so <c>insert</c>
+    /// records only an accepted store (D-463): an argument that is itself an error, already
+    /// reported where it was written, is not accepted but adds no second diagnostic.
     /// </summary>
-    private void CheckArrayIntArgument(MemberAccessExpr memberAccess, GrobType argType, Expression argExpr, string parameterLabel) {
-        if (argType == GrobType.Error || argType == GrobType.Unknown || argType == GrobType.Int) {
-            return;
+    private bool CheckArrayIntArgument(MemberAccessExpr memberAccess, GrobType argType, Expression argExpr, string parameterLabel) {
+        if (argType == GrobType.Error) return false;
+        if (argType == GrobType.Unknown || argType == GrobType.Int) {
+            return true;
         }
         EmitError(ErrorCatalog.E0004,
             $"Argument '{parameterLabel}' to '{memberAccess.Member}' has type '{TypeName(argType)}', which is not assignable to parameter of type 'int'.",
             argExpr.Range);
+        return false;
     }
 
     /// <summary>
@@ -1291,14 +1356,14 @@ public sealed partial class TypeChecker {
         switch (memberAccess.Member) {
             case "append":
                 if (MemberArgCountMatches(node, memberAccess, argTypes.Length, 1)) {
-                    CheckArrayElementArgument(memberAccess, argTypes[0], node.Arguments[0].Value, descriptor);
+                    StoreArrayElementArgument(memberAccess, argTypes[0], node.Arguments[0].Value, descriptor);
                     RecordWideningAt(node, 0, argTypes[0], descriptor?.ElementKind);
                 }
                 break;
             case "insert":
                 if (MemberArgCountMatches(node, memberAccess, argTypes.Length, 2)) {
-                    CheckArrayIntArgument(memberAccess, argTypes[0], node.Arguments[0].Value, "index");
-                    CheckArrayElementArgument(memberAccess, argTypes[1], node.Arguments[1].Value, descriptor);
+                    bool indexAccepted = CheckArrayIntArgument(memberAccess, argTypes[0], node.Arguments[0].Value, "index");
+                    StoreArrayElementArgument(memberAccess, argTypes[1], node.Arguments[1].Value, descriptor, indexAccepted);
                     RecordWideningAt(node, 1, argTypes[1], descriptor?.ElementKind);
                 }
                 break;
@@ -1330,7 +1395,8 @@ public sealed partial class TypeChecker {
     /// value-membership, D-371) — a deliberate asymmetry, not an oversight. Both take a
     /// single <c>K</c> (<c>string</c>, fixed in v1) argument, checked by
     /// <see cref="CheckMapKeyArgument"/>; a mismatch is <see cref="ErrorCatalog.E0004"/>,
-    /// never a new code.
+    /// never a new code. <c>get</c>'s result carries the value's struct name, array
+    /// descriptor or function shape (D-463), as <c>m[k]</c> does.
     /// </summary>
     private GrobType ValidateMapMethodCall(CallExpr node, MemberAccessExpr memberAccess, GrobType[] argTypes) {
         MapTypeDescriptor? descriptor = MapDescriptorOf(memberAccess.Target);
@@ -1347,6 +1413,9 @@ public sealed partial class TypeChecker {
                     }
                     if (descriptor?.ValueArrayDescriptor is ArrayTypeDescriptor valueArrayDescriptor) {
                         _callResultArrayDescriptors[node] = valueArrayDescriptor;
+                    }
+                    if (descriptor?.ValueFunctionDescriptor is FunctionTypeDescriptor valueFunctionDescriptor) {
+                        _callResultDescriptors[node] = valueFunctionDescriptor;
                     }
                     return resultType;
                 }
@@ -1389,8 +1458,11 @@ public sealed partial class TypeChecker {
         switch (memberAccess.Member) {
             case "set":
                 if (MemberArgCountMatches(node, memberAccess, argTypes.Length, 2)) {
-                    CheckMapKeyArgument(memberAccess, argTypes[0], node.Arguments[0].Value);
-                    CheckMapValueArgument(memberAccess, argTypes[1], node.Arguments[1].Value, descriptor);
+                    bool keyAccepted = CheckMapKeyArgument(memberAccess, argTypes[0], node.Arguments[0].Value);
+                    // A store refused for its key records nothing, but its value is still checked.
+                    if (CheckMapValueArgument(memberAccess, argTypes[1], node.Arguments[1].Value, descriptor) && keyAccepted) {
+                        RecordStoredFunctionProvenance(memberAccess.Target, node.Arguments[1].Value);
+                    }
                     RecordWideningAt(node, 1, argTypes[1], descriptor?.ValueKind);
                 }
                 break;
@@ -1413,15 +1485,20 @@ public sealed partial class TypeChecker {
     /// never a new code; permissive on <see cref="GrobType.Unknown"/>/<see cref="GrobType.Error"/>,
     /// mirroring <see cref="CheckArrayElementArgument"/>'s identical latitude. This is a
     /// call-site argument check, unrelated to <see cref="ResolveMapValueDescriptor"/>'s
-    /// separate, deliberate non-validation of a type annotation's <c>K</c> argument.
+    /// separate, deliberate non-validation of a type annotation's <c>K</c> argument. Returns
+    /// whether the key is accepted, so <c>set</c> records only an accepted store (D-463): a
+    /// key that is itself an error, already reported, is not accepted but adds no second
+    /// diagnostic.
     /// </summary>
-    private void CheckMapKeyArgument(MemberAccessExpr memberAccess, GrobType argType, Expression argExpr) {
-        if (argType is GrobType.Error or GrobType.Unknown or GrobType.String) {
-            return;
+    private bool CheckMapKeyArgument(MemberAccessExpr memberAccess, GrobType argType, Expression argExpr) {
+        if (argType == GrobType.Error) return false;
+        if (argType is GrobType.Unknown or GrobType.String) {
+            return true;
         }
         EmitError(ErrorCatalog.E0004,
             $"Argument to '{memberAccess.Member}' has type '{TypeName(argType)}', which is not assignable to key type 'string'.",
             argExpr.Range);
+        return false;
     }
 
     /// <summary>
@@ -1432,18 +1509,20 @@ public sealed partial class TypeChecker {
     /// <see cref="CheckMapEntryValue"/> (D-376) calls — so the map-literal and
     /// <c>set</c> value checks can never diverge in what they accept; only the
     /// diagnostic wording differs. A mismatch is <see cref="ErrorCatalog.E0004"/>,
-    /// never a new code; no descriptor available stays permissive (no check runs).
+    /// never a new code; no descriptor available stays permissive (no check runs). Returns
+    /// whether the value is accepted, so <c>set</c> records the store (D-463).
     /// </summary>
-    private void CheckMapValueArgument(
+    private bool CheckMapValueArgument(
             MemberAccessExpr memberAccess, GrobType argType, Expression argExpr, MapTypeDescriptor? descriptor) {
         if (descriptor is null || IsMapValueCompatible(argType, argExpr, descriptor)) {
-            return;
+            return true;
         }
         string argDisplay = GetStructTypeName(argExpr) ?? TypeName(argType);
         string valueDisplay = descriptor.ValueNamedTypeName ?? TypeName(descriptor.ValueKind);
         EmitError(ErrorCatalog.E0004,
             $"Argument to '{memberAccess.Member}' has type '{argDisplay}', which is not assignable to the map's value type '{valueDisplay}'.",
             argExpr.Range);
+        return false;
     }
 
     /// <summary>
@@ -1466,7 +1545,9 @@ public sealed partial class TypeChecker {
         if (argType is GrobType.Error or GrobType.Unknown) {
             return true;
         }
-        bool compatible = TypesAreAssignable(argType, descriptor.ValueKind);
+        // A function value takes only a function of the shape the map records, where both
+        // shapes are tracked (D-463).
+        bool compatible = IsAssignableToElementShape(argType, valueExpr, descriptor.ValueKind, descriptor.ValueFunctionDescriptor);
         if (compatible && descriptor.ValueKind is GrobType.Array or GrobType.NullableArray &&
                 !ArrayElementAssignable(ArrayDescriptorOf(valueExpr), descriptor.ValueArrayDescriptor)) {
             compatible = false;
@@ -1942,19 +2023,11 @@ public sealed partial class TypeChecker {
         string? argNamedTypeName = GetStructTypeName(argExpr);
         if (argNamedTypeName is null) return false;
 
-        if (paramNamedTypeName == argNamedTypeName) return false;
-
         // A supplied value's type that is a hierarchy subtype of the declared type is
         // assignable regardless of the differing name (leaf-to-root, or leaf-to-leaf via a
         // shared ancestor — the root has no leaf descendants other than itself under
         // IsSubtypeOf's reflexive walk, so this only ever admits leaf-to-root or root-to-root).
-        if (ExceptionHierarchy.IsHierarchyMember(paramNamedTypeName)
-                && ExceptionHierarchy.IsHierarchyMember(argNamedTypeName)
-                && ExceptionHierarchy.IsSubtypeOf(argNamedTypeName, paramNamedTypeName)) {
-            return false;
-        }
-
-        return true;
+        return !StructNameAssignable(argNamedTypeName, paramNamedTypeName);
     }
 
     /// <inheritdoc/>
@@ -2148,7 +2221,8 @@ public sealed partial class TypeChecker {
             MapTypeDescriptor? descriptor = MapDescriptorOf(node.Target);
             if (descriptor is not null) {
                 _memberAccessArrayDescriptors[node] = new ArrayTypeDescriptor(
-                    descriptor.ValueKind, descriptor.ValueNamedTypeName, descriptor.ValueArrayDescriptor);
+                    descriptor.ValueKind, descriptor.ValueNamedTypeName, descriptor.ValueArrayDescriptor,
+                    descriptor.ValueFunctionDescriptor);
             }
             return GrobType.Array;
         }
@@ -3068,7 +3142,7 @@ public sealed partial class TypeChecker {
     /// </remarks>
     public override GrobType VisitIndex(IndexExpr node) {
         Visit(node.Target);
-        Visit(node.Index);
+        if (Visit(node.Index) == GrobType.Error) _erroneousIndexes.Add(node);
 
         ArrayTypeDescriptor? arrayDescriptor = ArrayDescriptorOf(node.Target);
         if (arrayDescriptor is not null) {
@@ -3098,13 +3172,40 @@ public sealed partial class TypeChecker {
     /// <see cref="UnifyArrayElementType"/> (int/float widening, E0001 on a genuine
     /// mismatch — <c>[1, "a"]</c>). An empty literal infers nothing; its element type
     /// comes from context (an annotation), consistent with §9's empty-literal rule.
+    /// <para>
+    /// A function element contributes its shape, and an array element its own element
+    /// descriptor, to the literal's descriptor (D-463), by one rule at every nesting level,
+    /// so the literal's type does not depend on the order of its elements. Each element
+    /// gives three things:
+    /// </para>
+    /// <list type="bullet">
+    /// <item>a <em>kind</em>: an element of unknown kind gives no constraint, and leaves the
+    /// published element unknown;</item>
+    /// <item>a <em>checking constraint</em>: the first shape met at each position, combined
+    /// with each later one by <see cref="FunctionTypeDescriptor.Merge"/>; a conflict is one
+    /// E0001 at the element that brings it, the running constraint stands and no later
+    /// element is compared, as after a flat kind mismatch. An untracked
+    /// function, an array of unknown contents and the empty literal <c>[]</c> give none;</item>
+    /// <item>a <em>published descriptor</em>, what a read of an element claims: a shape is
+    /// published only where every element was checked against it, so an untracked function
+    /// leaves the shape untracked and an array of unknown contents leaves the element
+    /// unknown;</item>
+    /// <item><em>known emptiness</em>: only the empty literal <c>[]</c>, directly or nested in
+    /// a literal, is known to hold nothing, so only it takes its siblings' published
+    /// descriptor. A binding or call result is not, as it may have been filled since.</item>
+    /// </list>
+    /// <para>
+    /// The constraint is kept in <see cref="_arrayLiteralConstraints"/> beside the published
+    /// descriptor, so a literal holding this one checks its siblings against every shape this
+    /// one met, at every depth. <see cref="CombineElementContents"/> applies the rule.
+    /// </para>
     /// </remarks>
     public override GrobType VisitArrayLiteral(ArrayLiteralExpr node) {
         if (node.Elements.Count == 0) return GrobType.Array;
 
         GrobType elementKind = GrobType.Unknown;
         string? elementNamedTypeName = null;
-        ArrayTypeDescriptor? elementArrayDescriptor = null;
+        (ArrayTypeDescriptor? Published, ArrayTypeDescriptor? Constraint, bool Conflicted) contents = (null, null, false);
         bool haveFirst = false;
 
         foreach (Expression element in node.Elements) {
@@ -3114,53 +3215,199 @@ public sealed partial class TypeChecker {
             if (!haveFirst) {
                 elementKind = elemType;
                 elementNamedTypeName = GetStructTypeName(element);
-                elementArrayDescriptor = ArrayDescriptorOf(element);
                 haveFirst = true;
-                continue;
+            } else {
+                elementKind = UnifyArrayElementType(elementKind, elemType, element.Range);
+                // Once the flat unify has failed, no element's identity is compared again.
+                if (elementKind == GrobType.Error) continue;
+                // A matching flat kind is not sufficient identity for structs: [A{}, B{}]
+                // shares the flat kind Struct yet differs nominally (D-351).
+                CheckArrayElementIdentity(elementKind, elementNamedTypeName, element);
             }
-
-            GrobType unified = UnifyArrayElementType(elementKind, elemType, element.Range);
-            // A matching flat kind is not sufficient identity for structs and nested arrays:
-            // [A{}, B{}] and [[1], ["a"]] both share a flat kind (Struct, Array) yet differ
-            // nominally / structurally. Reject those so a T[] literal cannot smuggle a U
-            // element (D-351). Only checked when the flat unify itself did not already fail.
-            if (unified != GrobType.Error) {
-                CheckArrayElementIdentity(unified, elementNamedTypeName, elementArrayDescriptor, element);
-            }
-            elementKind = unified;
+            contents = CombineElementContents(contents, elemType, element);
         }
 
-        _arrayLiteralDescriptors[node] = new ArrayTypeDescriptor(elementKind, elementNamedTypeName, elementArrayDescriptor);
+        // An element of an array of functions carries a shape only when its kind is a
+        // function's, so an array refused for mixing kinds claims none.
+        FunctionTypeDescriptor? publishedShape = elementKind is GrobType.Function or GrobType.NullableFunction
+            ? contents.Published?.ElementFunctionDescriptor
+            : null;
+        _arrayLiteralDescriptors[node] = new ArrayTypeDescriptor(
+            elementKind, elementNamedTypeName, contents.Published?.ElementArrayDescriptor, publishedShape);
+        // An element of unknown kind gives no constraint, so the constraint keeps the kind the
+        // other elements gave it: [u, g] is checked as g's array beside [h].
+        GrobType constraintKind = elementKind == GrobType.Unknown && contents.Constraint is { } held
+            ? held.ElementKind
+            : elementKind;
+        _arrayLiteralConstraints[node] = new ArrayTypeDescriptor(
+            constraintKind, elementNamedTypeName, contents.Constraint?.ElementArrayDescriptor,
+            contents.Constraint?.ElementFunctionDescriptor);
         return GrobType.Array;
     }
 
     /// <summary>
-    /// Enforces that an array-literal element beyond the first shares not just the running
-    /// flat element kind (already unified by <see cref="UnifyArrayElementType"/>) but the
-    /// running <em>identity</em> — the same named struct for a <c>Struct</c> element, and a
-    /// compatible nested descriptor for an <c>Array</c> element (<c>T[][]</c>). Emits E0001
-    /// on a mismatch. Split out to keep <see cref="VisitArrayLiteral"/> under the analyser's
-    /// cognitive-complexity bar.
+    /// An array descriptor whose element is unknown: what an element of unknown kind, or an
+    /// array of unknown contents, leaves a literal's published descriptor holding (D-463).
     /// </summary>
-    private void CheckArrayElementIdentity(
-            GrobType elementKind, string? runningNamedTypeName, ArrayTypeDescriptor? runningArrayDescriptor, Expression element) {
-        if (elementKind is GrobType.Struct or GrobType.NullableStruct && runningNamedTypeName is not null) {
-            string? elementName = GetStructTypeName(element);
-            if (elementName is not null && !string.Equals(elementName, runningNamedTypeName, StringComparison.Ordinal)) {
-                EmitError(ErrorCatalog.E0001,
-                    $"Array literal elements must share a type; found '{runningNamedTypeName}' and '{elementName}'.",
-                    element.Range);
-            }
-            return;
-        }
+    private static readonly ArrayTypeDescriptor UnknownContents = new(GrobType.Unknown);
 
-        if (elementKind is GrobType.Array or GrobType.NullableArray && runningArrayDescriptor is not null) {
-            ArrayTypeDescriptor? elementDescriptor = ArrayDescriptorOf(element);
-            if (elementDescriptor is not null && !ArrayElementAssignable(elementDescriptor, runningArrayDescriptor)) {
-                EmitError(ErrorCatalog.E0001,
-                    "Array literal elements must share a nested element type.",
-                    element.Range);
-            }
+    /// <summary>
+    /// Folds one element of an array literal into the published descriptor and the checking
+    /// constraint of the elements before it, by the rule <see cref="VisitArrayLiteral"/>
+    /// sets out (D-463). Both are descriptors of an array holding the elements so far: the
+    /// element is wrapped as one, its kind with its shape for a function and its own
+    /// contents for an array, so the direct elements and the inner arrays of a nested
+    /// literal combine by the same <see cref="TryCombineConstraints"/> and
+    /// <see cref="CombinePublished"/>. An element of another kind contributes nothing here,
+    /// its kind and struct identity being checked by <see cref="UnifyArrayElementType"/> and
+    /// <see cref="CheckArrayElementIdentity"/>. A conflict is E0001 at the element and both
+    /// running descriptors stand; it is reported once for the literal, as a flat kind
+    /// mismatch is, so no later element is compared.
+    /// </summary>
+    private (ArrayTypeDescriptor? Published, ArrayTypeDescriptor? Constraint, bool Conflicted) CombineElementContents(
+            (ArrayTypeDescriptor? Published, ArrayTypeDescriptor? Constraint, bool Conflicted) running,
+            GrobType elemType, Expression element) {
+        if (running.Conflicted) return running;
+        if (elemType == GrobType.Unknown) return (UnknownContents, running.Constraint, false);
+        bool isFunction = elemType is GrobType.Function or GrobType.NullableFunction;
+        if (!isFunction && elemType is not (GrobType.Array or GrobType.NullableArray)) return running;
+        // After an element of unknown kind the flat unify compares no kinds, so an element of
+        // another kind than the constraint's is not compared with it either.
+        if (running.Constraint is { } held && held.ElementKind != elemType) return running;
+
+        FunctionTypeDescriptor? shape = isFunction ? ExpressionDescriptor(element) : null;
+        ArrayTypeDescriptor constraint = new(elemType, null, isFunction ? null : ArrayConstraintOf(element), shape);
+        if (!TryCombineConstraints(running.Constraint, constraint, out ArrayTypeDescriptor? combined)) {
+            EmitError(ErrorCatalog.E0001,
+                isFunction
+                    ? "Array literal elements must share a type; found function types that do not match."
+                    : "Array literal elements must share a nested element type.",
+                element.Range);
+            return running with { Conflicted = true };
+        }
+        ArrayTypeDescriptor published = new(elemType, null, isFunction ? null : PublishedContentsOf(element), shape);
+        return (CombinePublished(running.Published, published), combined, false);
+    }
+
+    /// <summary>
+    /// Combines two checking constraints (D-463). A side that gives none, absent or of
+    /// unknown or error kind, takes the other. Otherwise the kinds must be equal and so must
+    /// two struct names, the nested constraints combine in turn and two function shapes by
+    /// <see cref="TryCombineShapes"/>. <see langword="false"/> on a conflict.
+    /// </summary>
+    private static bool TryCombineConstraints(
+            ArrayTypeDescriptor? running, ArrayTypeDescriptor? next, out ArrayTypeDescriptor? combined) {
+        if (GivesNoConstraint(running)) {
+            combined = next;
+            return true;
+        }
+        combined = running;
+        if (GivesNoConstraint(next)) return true;
+        if (running.ElementKind != next.ElementKind ||
+            (running.ElementNamedTypeName is not null && next.ElementNamedTypeName is not null &&
+                !string.Equals(running.ElementNamedTypeName, next.ElementNamedTypeName, StringComparison.Ordinal))) {
+            return false;
+        }
+        if (!TryCombineConstraints(running.ElementArrayDescriptor, next.ElementArrayDescriptor, out ArrayTypeDescriptor? nested) ||
+            !TryCombineShapes(running.ElementFunctionDescriptor, next.ElementFunctionDescriptor, out FunctionTypeDescriptor? shape)) {
+            return false;
+        }
+        combined = new ArrayTypeDescriptor(
+            running.ElementKind, running.ElementNamedTypeName ?? next.ElementNamedTypeName, nested, shape);
+        return true;
+    }
+
+    private static bool GivesNoConstraint([NotNullWhen(false)] ArrayTypeDescriptor? descriptor) =>
+        descriptor is null || descriptor.ElementKind is GrobType.Unknown or GrobType.Error;
+
+    /// <summary>
+    /// Combines two function shapes of a checking constraint (D-463): an untracked shape
+    /// gives none, so the other is kept, and two tracked shapes combine by
+    /// <see cref="FunctionTypeDescriptor.Merge"/>, as a ternary's arms do (D-448 Decision 7),
+    /// so an inferred lambda beside a typed function takes its types. <see langword="false"/>
+    /// when they conflict.
+    /// </summary>
+    private static bool TryCombineShapes(
+            FunctionTypeDescriptor? running, FunctionTypeDescriptor? next, out FunctionTypeDescriptor? combined) {
+        if (running is null || next is null) {
+            combined = running ?? next;
+            return true;
+        }
+        combined = FunctionTypeDescriptor.Merge(running, next);
+        return combined is not null;
+    }
+
+    /// <summary>
+    /// Combines two published descriptors (D-463), after their constraints have combined. An
+    /// absent side, an empty literal, takes the other; a side of unknown or error kind
+    /// leaves the element unknown; otherwise the nested descriptors combine in turn and a
+    /// function shape stays tracked only when both sides track it.
+    /// </summary>
+    private static ArrayTypeDescriptor? CombinePublished(ArrayTypeDescriptor? running, ArrayTypeDescriptor? next) {
+        if (running is null) return next;
+        if (next is null) return running;
+        if (running.ElementKind is GrobType.Unknown or GrobType.Error || next.ElementKind is GrobType.Unknown or GrobType.Error) {
+            return UnknownContents;
+        }
+        FunctionTypeDescriptor? shape =
+            running.ElementFunctionDescriptor is { } left && next.ElementFunctionDescriptor is { } right
+                ? FunctionTypeDescriptor.Merge(left, right)
+                : null;
+        return new ArrayTypeDescriptor(
+            running.ElementKind, running.ElementNamedTypeName ?? next.ElementNamedTypeName,
+            CombinePublished(running.ElementArrayDescriptor, next.ElementArrayDescriptor), shape);
+    }
+
+    /// <summary>
+    /// The checking constraint an array element gives (D-463): a literal's kept constraint,
+    /// through any grouping, or the published descriptor of anything else, which was checked
+    /// where it was built. An empty literal gives none.
+    /// </summary>
+    private ArrayTypeDescriptor? ArrayConstraintOf(Expression element) => element switch {
+        ArrayLiteralExpr literal => _arrayLiteralConstraints.GetValueOrDefault(literal),
+        GroupingExpr grouping => ArrayConstraintOf(grouping.Inner),
+        _ => ArrayDescriptorOf(element),
+    };
+
+    /// <summary>
+    /// The published descriptor an array element contributes (D-463): a literal's own,
+    /// through any grouping, where an empty literal gives none and so takes its siblings';
+    /// anything else with every element it does not describe marked unknown by
+    /// <see cref="WithUnknownContents"/>, as its contents are not known to be empty.
+    /// </summary>
+    private ArrayTypeDescriptor? PublishedContentsOf(Expression element) => element switch {
+        ArrayLiteralExpr literal => _arrayLiteralDescriptors.GetValueOrDefault(literal),
+        GroupingExpr grouping => PublishedContentsOf(grouping.Inner),
+        _ => WithUnknownContents(ArrayDescriptorOf(element)),
+    };
+
+    /// <summary>
+    /// <paramref name="descriptor"/> with an absent descriptor, at any depth, made
+    /// <see cref="UnknownContents"/>, so an array whose contents are not described does not
+    /// take a sibling's published descriptor as an empty literal does.
+    /// </summary>
+    private static ArrayTypeDescriptor WithUnknownContents(ArrayTypeDescriptor? descriptor) => descriptor switch {
+        null => UnknownContents,
+        { ElementKind: GrobType.Array or GrobType.NullableArray } => new ArrayTypeDescriptor(
+            descriptor.ElementKind, descriptor.ElementNamedTypeName,
+            WithUnknownContents(descriptor.ElementArrayDescriptor), descriptor.ElementFunctionDescriptor),
+        _ => descriptor,
+    };
+
+    /// <summary>
+    /// Enforces that a struct array-literal element beyond the first shares not just the
+    /// running flat element kind (already unified by <see cref="UnifyArrayElementType"/>) but
+    /// the running named struct. Emits E0001 on a mismatch. A function or nested array
+    /// element's identity is combined by <see cref="CombineElementContents"/>. Split out to keep
+    /// <see cref="VisitArrayLiteral"/> under the analyser's cognitive-complexity bar.
+    /// </summary>
+    private void CheckArrayElementIdentity(GrobType elementKind, string? runningNamedTypeName, Expression element) {
+        if (elementKind is not (GrobType.Struct or GrobType.NullableStruct) || runningNamedTypeName is null) return;
+        string? elementName = GetStructTypeName(element);
+        if (elementName is not null && !string.Equals(elementName, runningNamedTypeName, StringComparison.Ordinal)) {
+            EmitError(ErrorCatalog.E0001,
+                $"Array literal elements must share a type; found '{runningNamedTypeName}' and '{elementName}'.",
+                element.Range);
         }
     }
 
@@ -3574,7 +3821,10 @@ public sealed partial class TypeChecker {
         // Read while the parameters are still in scope, so a returned lambda or function
         // value resolves its own shape.
         (GrobType resultType, FunctionTypeDescriptor? resultDescriptor) = LambdaResult(node.Body, bodyType, returns);
-        _lambdaDescriptors[node] = new FunctionTypeDescriptor(lambdaParamTypes, resultType, [], resultDescriptor);
+        _lambdaDescriptors[node] = new FunctionTypeDescriptor(lambdaParamTypes, resultType, [], resultDescriptor) {
+            ReturnIsInferred = true,
+            ReturnIdentity = LambdaResultIdentity(node.Body, bodyType, returns),
+        };
 
         _lambdaReturns.Pop();
         _controlFrameFloors.Pop();
@@ -3591,7 +3841,10 @@ public sealed partial class TypeChecker {
     /// The result type and, when the result is a function, the function shape a lambda
     /// returns: its expression body's, or for a block body the combination of every
     /// <c>return</c> in it (<paramref name="returned"/>) and its final value (D-448
-    /// Decision 7). A block that can end without a value contributes <c>nil</c>.
+    /// Decision 7). A block that can end without a value contributes <c>nil</c>. A block
+    /// whose last statement always leaves without being a <c>return</c>, an <c>if</c> and
+    /// <c>else</c> that both return, has no final value of its own, so its result is the
+    /// kind every <c>return</c> agrees on (<see cref="AgreedReturnKind"/>, D-463).
     /// </summary>
     private (GrobType Type, FunctionTypeDescriptor? Descriptor) LambdaResult(
             LambdaBody body, GrobType bodyType, List<LambdaReturn> returned) {
@@ -3604,12 +3857,55 @@ public sealed partial class TypeChecker {
                 results.Add(new LambdaReturn(bodyType, ExpressionDescriptor(last.Expression)));
                 break;
             case LambdaBlockBody { Block.Statements: [.., AstNode last] } when AlwaysLeaves(last):
+                if (last is not ReturnStmt) bodyType = AgreedReturnKind(returned) ?? bodyType;
                 break;
             default:
                 results.Add(new LambdaReturn(GrobType.Nil, null));
                 break;
         }
         return CombineFunctionResults(results) ?? (bodyType, null);
+    }
+
+    /// <summary>
+    /// The one kind every <c>return</c> of a block lambda gives, or <see langword="null"/>
+    /// when they give more than one, an unknown or none. Where they differ the result stays
+    /// the block's last value, which R-102 records.
+    /// </summary>
+    private static GrobType? AgreedReturnKind(List<LambdaReturn> returned) {
+        if (returned.Count == 0) return null;
+        GrobType kind = returned[0].Kind;
+        return kind != GrobType.Unknown && returned.TrueForAll(r => r.Kind == kind) ? kind : null;
+    }
+
+    /// <summary>
+    /// The identity of a value of kind <paramref name="kind"/> (D-463): the struct it
+    /// constructs or names, or the element or value descriptor of the array or map it is, or
+    /// <see langword="null"/> for none. Only the channel the kind has is read:
+    /// <see cref="GetStructTypeName"/> gives an annotated binding its annotation's name
+    /// whatever its kind, which is no struct identity for an <c>int</c> or an array.
+    /// </summary>
+    private PositionIdentity? ResultIdentity(Expression value, GrobType kind) => kind switch {
+        GrobType.Struct or GrobType.NullableStruct or GrobType.AnonStruct or GrobType.NullableAnonStruct =>
+            PositionIdentity.Of(GetStructTypeName(value), null, null),
+        GrobType.Array or GrobType.NullableArray => PositionIdentity.Of(null, ArrayDescriptorOf(value), null),
+        GrobType.Map or GrobType.NullableMap => PositionIdentity.Of(null, null, MapDescriptorOf(value)),
+        _ => null,
+    };
+
+    /// <summary>
+    /// The identity of a lambda's result (D-463), so the result is checked against a declared
+    /// struct, array or map return as a value of it is: its expression body's, or for a
+    /// block body the identity every <c>return</c> value in it and its final value agree on.
+    /// A <c>nil</c> result adds nothing, as it fits any nullable return. Results that do
+    /// not agree, or one with no identity, leave the result with none, which is permissive.
+    /// </summary>
+    private PositionIdentity? LambdaResultIdentity(LambdaBody body, GrobType bodyType, List<LambdaReturn> returned) {
+        if (body is LambdaExpressionBody exprBody) return ResultIdentity(exprBody.Expression, bodyType);
+        List<PositionIdentity?> identities = [.. returned.Where(r => r.Kind != GrobType.Nil).Select(r => r.Identity)];
+        if (body is LambdaBlockBody { Block.Statements: [.., ExpressionStmt last] }) {
+            identities.Add(ResultIdentity(last.Expression, bodyType));
+        }
+        return identities is [{ } first, ..] && identities.TrueForAll(first.Equals) ? first : null;
     }
 
     /// <summary>
