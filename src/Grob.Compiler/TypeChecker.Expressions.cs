@@ -1078,11 +1078,32 @@ public sealed partial class TypeChecker {
             return CheckFunctionValueCall(node, ResolveStructFieldAccess(memberAccess), argTypes);
         }
 
+        // R-67 (D-471): a function value is a receiver of known type with no member
+        // surface, so any member on it is E1002. Ahead of the permissive fall-through
+        // below, and so ahead of its named-argument refusal: a name has nothing to bind
+        // to on a member that does not exist, and reporting E0011 as well would be a
+        // second diagnostic for the one root cause.
+        if (receiverType == GrobType.Function) {
+            return ReportFunctionValueHasNoMember(memberAccess);
+        }
+
         // A receiver with no checked member surface, such as a lambda parameter with no
         // shape, has no signature to bind a name against: refuse it (Chris's ruling S3).
         RefuseNamedArgumentsTo(node, memberAccess.Member);
         return GrobType.Unknown;
     }
+
+    /// <summary>
+    /// Reports E1002 for a member, read, called or assigned, on a function value
+    /// (R-67, D-471). The type registry records function types as memberless, so every
+    /// member name is undefined. Shared by the call and property dispatch so the two
+    /// word the diagnostic alike; like every other E1002 site, the range is the member
+    /// access's, which starts at the receiver.
+    /// </summary>
+    private GrobType ReportFunctionValueHasNoMember(MemberAccessExpr memberAccess) =>
+        EmitErrorAndReturn(ErrorCatalog.E1002,
+            $"Type '{TypeName(GrobType.Function)}' has no member '{memberAccess.Member}'. A function value has no properties or methods.",
+            memberAccess.Range);
 
     /// <summary>
     /// Validates an array method call and returns the result type. <c>filter</c>/
@@ -2116,14 +2137,18 @@ public sealed partial class TypeChecker {
             return ResolveStructFieldAccess(node);
         }
 
-        // Sprint 9 Increment C0a-1 (D-371) / C0b-2a (D-377): array and map properties —
-        // the last receiver-specific arm before the generic permissive fall-through
-        // below. 'fn(...): R' (GrobType.Function) is now the sole remaining receiver
-        // reaching that fall-through — and terminally so: grob-type-registry.md records
-        // function types as permanently memberless, so no future increment registers
-        // another arm here.
+        // Sprint 9 Increment C0a-1 (D-371) / C0b-2a (D-377): array and map properties.
         if (ResolveCollectionPropertyAccess(node, targetType) is GrobType collectionResult) {
             return collectionResult;
+        }
+
+        // R-67 (D-471): 'fn(...): R' (GrobType.Function) is a receiver of known type that
+        // grob-type-registry.md records as permanently memberless, so every member on it is
+        // E1002 rather than the permissive fall-through below. D-377 left it as that
+        // fall-through's sole receiver and called the arm terminal; the fall-through now
+        // serves the receivers R-67 leaves permissive, such as one of unknown type.
+        if (targetType == GrobType.Function) {
+            return ReportFunctionValueHasNoMember(node);
         }
 
         // For an Unknown-typed target the result type is Unknown so downstream '??'

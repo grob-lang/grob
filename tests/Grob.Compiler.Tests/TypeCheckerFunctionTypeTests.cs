@@ -1834,6 +1834,139 @@ public sealed class TypeCheckerFunctionTypeTests {
         Assert.False(bag.HasErrors, FormatDiagnostics(bag));
     }
 
+    // -----------------------------------------------------------------------
+    // A function value has no member surface (R-67, D-471). The column of each E1002
+    // is the receiver's, as at every other E1002 site: the range of a member access
+    // starts at its target.
+    // -----------------------------------------------------------------------
+
+    [Fact]
+    public void MemberCallOnFunctionTypedBinding_IsE1002() {
+        (CompilationUnit unit, DiagnosticBag bag) = TypeCheckSource("""
+            g: fn(int): int := (n: int) => n + 1
+            h: fn(int): int := g
+            x := h.frobnicate(1)
+            """);
+        AssertFunctionHasNoMember(Assert.Single(bag.Errors), "frobnicate", line: 3, column: 6);
+
+        // The receiver keeps the section 3.1.1 invariant on the error path.
+        VarDeclStmt decl = Assert.IsType<VarDeclStmt>(unit.TopLevel[2]);
+        CallExpr call = Assert.IsType<CallExpr>(decl.Initializer);
+        IdentifierExpr receiver = Assert.IsType<IdentifierExpr>(Assert.IsType<MemberAccessExpr>(call.Callee).Target);
+        Assert.Equal(GrobType.Function, receiver.ResolvedType);
+        Assert.NotNull(receiver.Declaration);
+    }
+
+    [Fact]
+    public void MemberCallOnFunctionTypedBinding_NamedArgument_IsE1002Only() {
+        (_, DiagnosticBag bag) = TypeCheckSource("""
+            g: fn(int): int := (n: int) => n + 1
+            h: fn(int): int := g
+            x := h.frobnicate(a: 1)
+            """);
+        AssertFunctionHasNoMember(Assert.Single(bag.Errors), "frobnicate", line: 3, column: 6);
+    }
+
+    [Fact]
+    public void MemberCallOnFunctionTypedParameter_IsE1002() {
+        (_, DiagnosticBag bag) = TypeCheckSource("""
+            fn apply(f: fn(int): int): int {
+                return f.frobnicate(1)
+            }
+            """);
+        AssertFunctionHasNoMember(Assert.Single(bag.Errors), "frobnicate", line: 2, column: 12);
+    }
+
+    [Fact]
+    public void MemberCallOnLambdaBinding_IsE1002() {
+        (_, DiagnosticBag bag) = TypeCheckSource("""
+            addOne := (n: int) => n + 1
+            x := addOne.frobnicate(1)
+            """);
+        AssertFunctionHasNoMember(Assert.Single(bag.Errors), "frobnicate", line: 2, column: 6);
+    }
+
+    [Fact]
+    public void PropertyReadOnFunctionValue_IsE1002() {
+        (CompilationUnit unit, DiagnosticBag bag) = TypeCheckSource("""
+            g: fn(int): int := (n: int) => n + 1
+            h: fn(int): int := g
+            x := h.length
+            """);
+        AssertFunctionHasNoMember(Assert.Single(bag.Errors), "length", line: 3, column: 6);
+
+        VarDeclStmt decl = Assert.IsType<VarDeclStmt>(unit.TopLevel[2]);
+        IdentifierExpr receiver = Assert.IsType<IdentifierExpr>(Assert.IsType<MemberAccessExpr>(decl.Initializer).Target);
+        Assert.Equal(GrobType.Function, receiver.ResolvedType);
+        Assert.NotNull(receiver.Declaration);
+    }
+
+    [Fact]
+    public void OptionalMemberOnNullableFunction_IsE1002() {
+        (_, DiagnosticBag bag) = TypeCheckSource("""
+            g: fn(int): int := (n: int) => n + 1
+            hn: (fn(int): int)? := g
+            a := hn?.frobnicate(1)
+            b := hn?.length
+            """);
+        List<Diagnostic> errors = [.. bag.Errors];
+        Assert.Equal(2, errors.Count);
+        AssertFunctionHasNoMember(errors[0], "frobnicate", line: 3, column: 6);
+        AssertFunctionHasNoMember(errors[1], "length", line: 4, column: 6);
+    }
+
+    [Fact]
+    public void MemberOnFunctionField_IsE1002() {
+        (_, DiagnosticBag bag) = TypeCheckSource("""
+            type Box {
+                op: fn(int): int
+            }
+            bx := Box { op: (n: int) => n + 1 }
+            a := bx.op.nope()
+            b := bx.op.length
+            """);
+        List<Diagnostic> errors = [.. bag.Errors];
+        Assert.Equal(2, errors.Count);
+        AssertFunctionHasNoMember(errors[0], "nope", line: 5, column: 6);
+        AssertFunctionHasNoMember(errors[1], "length", line: 6, column: 6);
+    }
+
+    [Fact]
+    public void MemberAssignmentOnFunctionValue_IsE1002() {
+        (_, DiagnosticBag bag) = TypeCheckSource("""
+            g: fn(int): int := (n: int) => n + 1
+            h: fn(int): int := g
+            h.x = 1
+            """);
+        AssertFunctionHasNoMember(Assert.Single(bag.Errors), "x", line: 3, column: 1);
+    }
+
+    [Fact]
+    public void CompoundMemberAssignmentOnFunctionValue_IsE1002() {
+        (_, DiagnosticBag bag) = TypeCheckSource("""
+            g: fn(int): int := (n: int) => n + 1
+            h: fn(int): int := g
+            h.x += 1
+            """);
+        AssertFunctionHasNoMember(Assert.Single(bag.Errors), "x", line: 3, column: 1);
+    }
+
+    [Fact]
+    public void MemberCallOnUnknownReceiver_StaysPermissive() {
+        (_, DiagnosticBag bag) = TypeCheckSource("""
+            call := (u) => u.nope(1)
+            read := (u) => u.nope
+            """);
+        Assert.False(bag.HasErrors, FormatDiagnostics(bag));
+    }
+
+    private static void AssertFunctionHasNoMember(Diagnostic d, string member, int line, int column) {
+        Assert.Equal("E1002", d.Code);
+        Assert.Equal($"Type 'fn' has no member '{member}'. A function value has no properties or methods.", d.Message);
+        Assert.Equal(line, d.Range.Start.Line);
+        Assert.Equal(column, d.Range.Start.Column);
+    }
+
     private static void AssertNotCallable(Diagnostic d, string subject, int line, int column) {
         Assert.Equal("E0017", d.Code);
         Assert.Equal($"{subject}, which is not a function, so it cannot be called.", d.Message);

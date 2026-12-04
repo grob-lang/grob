@@ -193,15 +193,15 @@ public sealed class CompilerNullableTests {
         // 'array.member' legitimately raise E1002 too; moved a third time here, onto a
         // function-typed receiver, when Sprint 9 Increment C0b-2a (D-377) registered
         // map's own query members, making 'map.member' legitimately raise E1002 too.
-        // Confirmed by direct read of every GrobType arm in VisitMemberAccess (D-377):
-        // 'fn(...): R' is the sole remaining receiver kind reaching this fall-through,
-        // and — unlike int/array/map, each "not yet built" — it is terminal:
-        // grob-type-registry.md states permanently "Members. None. A function type has
-        // no properties, no methods and no constructor syntax," so no future increment
-        // will register function members and force a fourth move.
-        Chunk chunk = CompileSource("f: fn(): int := () => 1\nf.member");
+        // D-377 called the function-typed receiver terminal, since grob-type-registry.md
+        // states "Members. None. A function type has no properties, no methods and no
+        // constructor syntax"; R-67 (D-471) made every member on one E1002 for that same
+        // reason, so the anchor moves a fourth time, onto a non-nullable user-struct
+        // field, which resolves to a plain GetProperty.
+        Chunk chunk = CompileSource("type P {\n    x: int\n}\np := P { x: 1 }\np.x");
 
         List<OpCode> ops = ReadOpcodes(chunk);
+        Assert.Contains(OpCode.GetProperty, ops);
         Assert.DoesNotContain(OpCode.IsNil, ops);
         Assert.DoesNotContain(OpCode.JumpIfTrue, ops);
     }
@@ -287,7 +287,8 @@ public sealed class CompilerNullableTests {
                 or OpCode.GetLocal
                 or OpCode.SetLocal => 1,
             OpCode.GetProperty
-                or OpCode.SetProperty => 1,
+                or OpCode.SetProperty
+                or OpCode.NewStruct => 1,
             OpCode.Jump
                 or OpCode.JumpIfFalse
                 or OpCode.JumpIfTrue => 2,
