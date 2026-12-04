@@ -21,6 +21,11 @@
       * Per-project coverage files under
         .artifacts/coverage-gate/TestResults/<guid>/coverage.opencover.xml
       * Aggregated console summary printed to stdout
+
+    Change tiers (D-466): run as a pre-push hook, the script classifies the pushed range
+    through classify-changes.ps1 and skips the test run when only prose nothing reads
+    changed (tier inert). A first push of a branch is classified from its merge base with
+    origin/main. Run by hand, or when the range cannot be read, it runs in full.
 #>
 
 [CmdletBinding()]
@@ -30,9 +35,38 @@ param(
 
 $ErrorActionPreference = "Stop"
 
+# The tier of the range pre-commit is pushing, from the refs it passes to a pre-push hook.
+# Fails open: anything it cannot read gives full.
+function Get-PushTier {
+    try {
+        $from = $env:PRE_COMMIT_FROM_REF
+        $to = $env:PRE_COMMIT_TO_REF
+        if (-not $from -or -not $to -or $to -match '^0+$') { return 'full' }
+        if ($from -match '^0+$') {
+            # A new branch: pre-commit sends no old ref, so compare with where it left main.
+            $from = (git merge-base origin/main $to 2>$null | Out-String).Trim()
+            if ($LASTEXITCODE -ne 0 -or -not $from) { return 'full' }
+        }
+        $files = @(git diff --name-only $from $to)
+        if ($LASTEXITCODE -ne 0) { return 'full' }
+        $classifier = Join-Path $PSScriptRoot 'classify-changes.ps1'
+        $answer = ($files | pwsh -NoProfile -NonInteractive -File $classifier | Out-String).Trim()
+        if ($LASTEXITCODE -ne 0 -or $answer -notin 'full', 'docs', 'inert') { return 'full' }
+        return $answer
+    } catch {
+        return 'full'
+    }
+}
+
 $repoRoot = Resolve-Path (Join-Path $PSScriptRoot "..")
 Push-Location $repoRoot
 try {
+    $tier = Get-PushTier
+    if ($tier -eq 'inert') {
+        Write-Host "==> Coverage gate skipped: only files no test or build step reads changed (change tier inert, D-466)." -ForegroundColor Yellow
+        return
+    }
+
     Write-Host "==> dotnet test with coverlet (threshold=$Threshold)" -ForegroundColor Cyan
 
     # Run-scoped results directory so we never aggregate stale reports from
