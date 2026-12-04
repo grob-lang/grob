@@ -488,27 +488,15 @@ public sealed class TypeCheckerFunctionTypeIdentityTests {
 
     /// <summary>
     /// The measured program: the conflict is reported at the inner array that brings it, and
-    /// the annotation is refused for the shape the elements before it combined to, as an
-    /// annotated array of functions with conflicting elements already is.
+    /// only there. The conflict leaves the literal's element kind an error, so the annotation
+    /// adds no second report of the same cause (D-464).
     /// </summary>
     [Fact]
-    public void NestedArrayOfFunctions_AnnotatedLiteralWithAConflict_IsRefusedAtTheInnerArray() {
-        (_, DiagnosticBag bag) = TypeCheckSource(IntAndFloatFunctions + """
+    public void NestedArrayOfFunctions_AnnotatedLiteralWithAConflict_IsRefusedAtTheInnerArray() =>
+        AssertSingleError(IntAndFloatFunctions + """
             fss: (fn(float): float)[][] := [[(n) => n], [g], [h]]
             print(fss[1][0](2.5))
-            """);
-        Assert.Collection(bag.Errors,
-            d => {
-                Assert.Equal("E0001", d.Code);
-                Assert.Equal(3, d.Range.Start.Line);
-                Assert.Equal(50, d.Range.Start.Column);
-            },
-            d => {
-                Assert.Equal("E0001", d.Code);
-                Assert.Equal(3, d.Range.Start.Line);
-                Assert.Equal(32, d.Range.Start.Column);
-            });
-    }
+            """, "E0001", 3, 50);
 
     /// <summary>
     /// An element whose shape is not tracked was never checked against a typed element's
@@ -1114,12 +1102,23 @@ public sealed class TypeCheckerFunctionTypeIdentityTests {
             """);
 
     [Fact]
-    public void LambdaReturningAnUntrackedMap_IsAccepted() =>
-        AssertNoErrors("""
+    public void LambdaReturningACallsMapOfAnotherValueType_IsE0001() =>
+        // A call's map result carries its value type since D-464 (R-101), so the lambda's
+        // result is compared as a map value is; it was accepted while the call carried none.
+        AssertSingleError("""
             fn mk(): map<string, int> {
                 return map<string, int>{}
             }
             k: fn(): map<string, float> := () => mk()
+            """, "E0001", 4, 32);
+
+    [Fact]
+    public void LambdaReturningACallsMapOfTheSameValueType_IsAccepted() =>
+        AssertNoErrors("""
+            fn mk(): map<string, int> {
+                return map<string, int>{}
+            }
+            k: fn(): map<string, int> := () => mk()
             """);
 
     [Fact]

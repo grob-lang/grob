@@ -189,7 +189,13 @@ public sealed partial class TypeChecker {
         if (annotated == GrobType.Unknown) return (initType, new(MapDescriptor: initMapDesc));
         if (initType == GrobType.Error) return (GrobType.Error, default);
 
+        // An array annotation carries its element type, a struct's name, a function's shape and
+        // a nested array's own element at every depth, as pass 2 resolves it, so a function
+        // declared above the binding reads `xs[0]` as the annotation's element (D-464).
         SymbolTypeIdentity identity = new(FunctionDescriptor: desc,
+                                          ArrayDescriptor: annotation is ArrayTypeRef arrayRef
+                                              ? ResolveArrayElementDescriptor(arrayRef.ElementType)
+                                              : null,
                                           MapDescriptor: ResolveMapValueDescriptor(annotation) ?? initMapDesc);
         if (initType == GrobType.Unknown) return (annotated, identity);
         if (TypesAreAssignable(initType, annotated)) return (annotated, identity);
@@ -207,9 +213,16 @@ public sealed partial class TypeChecker {
         // D-404 bonus fix: the NilCoalesce/ternary/switch arms MapDescriptorOf's pass-2
         // counterpart already carries (TypeChecker.cs) — first-non-null in source order.
         // Phase 1.5 runs before pass 2, so this recurses on syntax alone, same as every
-        // other arm here; no dependency on pass-2 state either. IdentifierExpr/CallExpr are
-        // deliberately NOT added — out of scope, see MapDescriptorOf for the tiers this
-        // phase-1.5 counterpart does not mirror.
+        // other arm here; no dependency on pass-2 state either.
+        // D-464: a call to a declared function carries the value type of its declared map
+        // return, so a function declared above `g := strings()` that returns `g` is checked
+        // against its own return type, as a call's result is trusted to carry it. An
+        // identifier carries the descriptor its provisional symbol holds, which dependency
+        // resolution has set before this binding is resolved, so `alias := g` keeps it too;
+        // a map whose value type is not known stays permissive.
+        CallExpr { Callee: IdentifierExpr callee } =>
+            LookupSymbol(callee.Name)?.DeclarationNode is FnDecl fn ? ResolveMapValueDescriptor(fn.ReturnType) : null,
+        IdentifierExpr id => LookupSymbol(id.Name)?.MapDescriptor,
         BinaryExpr { Operator: BinaryOperator.NilCoalesce } binary =>
             SilentMapDescriptorOf(binary.Left) ?? SilentMapDescriptorOf(binary.Right),
         TernaryExpr t => SilentMapDescriptorOf(t.Then) ?? SilentMapDescriptorOf(t.Else),

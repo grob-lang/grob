@@ -309,16 +309,14 @@ public sealed class ArrayElementTypeCheckerTests {
     }
 
     // Inner arrays are invariant, as whole arrays are: an int row and a float row do not
-    // combine to a float[][] in either order, so no int is read as a float.
+    // combine to a float[][] in either order, so no int is read as a float. The literal's
+    // conflict makes its element kind Error, so the annotation adds no second error (D-464).
     [Theory]
     [InlineData("[[1], [2.5]]", 26)]
     [InlineData("[[2.5], [1]]", 28)]
     public void NestedArrayLiteral_IntAndFloatInnerArrays_AreRefusedInEitherOrder(string literal, int column) {
         DiagnosticBag bag = Check($"rows: float[][] := {literal}\n");
-        Diagnostic first = bag.Errors.First();
-        Assert.Equal("E0001", first.Code);
-        Assert.Equal(1, first.Range.Start.Line);
-        Assert.Equal(column, first.Range.Start.Column);
+        AssertSingleError(bag, "E0001", 1, column);
     }
 
     // An inner array already refused for its own elements adds no second error.

@@ -23,6 +23,11 @@ namespace Grob.Compiler;
 ///   <see cref="GrobType.NullableArray"/>; <see langword="null"/> otherwise. Used by the
 ///   type checker to enforce element-type compatibility for array-typed field defaults
 ///   and construction values.</param>
+/// <param name="MapDescriptor">Value-type descriptor for the field's map type (D-464) when
+///   <paramref name="Kind"/> is <see cref="GrobType.Map"/> or
+///   <see cref="GrobType.NullableMap"/>; <see langword="null"/> otherwise. Used by the type
+///   checker to enforce value-type compatibility for map-typed field defaults, construction
+///   values and assignments. A field read does not carry it.</param>
 internal record ResolvedFieldInfo(
     string Name,
     GrobType Kind,
@@ -30,7 +35,8 @@ internal record ResolvedFieldInfo(
     SourceRange Range,
     bool IsRequired,
     FunctionTypeDescriptor? FunctionDescriptor = null,
-    ArrayTypeDescriptor? ArrayDescriptor = null);
+    ArrayTypeDescriptor? ArrayDescriptor = null,
+    MapTypeDescriptor? MapDescriptor = null);
 
 /// <summary>
 /// A registered user-defined type with its fully resolved field list.

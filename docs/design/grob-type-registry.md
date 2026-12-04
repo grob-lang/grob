@@ -211,12 +211,12 @@ parameters, fields, `var` annotations and literal construction. They cannot decl
 generic map types of their own (same constrained-generics model as arrays). In v1, keys
 must be `string` — non-string keys are deferred post-MVP.
 
-**Build status: one place `V` is not yet checked (verified by the corpus sweep, D-431).**
+**Build status: `V` is checked at every typed store (D-464).**
 A binding enforces `V`: `b: map<string, string> := a`, where `a` is a `map<string, int>`,
-raises E0001. A call argument does not. Passing a `map<string, int>` to a user `fn`
-parameter typed `map<string, string>` compiles and runs, where the array mirror raises
-E0004. The gap is code rather than documentation and is tracked in the Deferred Work Register
-in `grob-open-questions.md` as R-41 (D-438).
+raises E0001. A call argument does too: passing a `map<string, int>` to a user `fn`
+parameter typed `map<string, string>` raises E0004, mirroring arrays, which closed R-41
+(D-438). A map read from a field and a native's map result still carry no value type, so
+neither is checked; they are R-89 and R-111 in `grob-open-questions.md`.
 
 **Construction:**
 
@@ -629,6 +629,9 @@ _This registry will grow as stdlib design progresses. Add entries here when lock
 
 ---
 
+_Document updated November 2026 — D-464: the `map<K, V>` build-status note now says a_
+_map argument to a user `fn` is checked against `V` (R-41 closed); a field read and a_
+_native's map result still are not (R-89, R-111)._
 _Document updated November 2026 — D-445: `File` is a snapshot; `rename`, `moveTo` and_
 _`copyTo` return the new `File` (previously `void`); `moveTo` and `copyTo` gain_
 _`ensureDir: bool = false`; `fs.find()` and `fs.info()` also return `File`._

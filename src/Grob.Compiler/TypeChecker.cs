@@ -136,6 +136,12 @@ public sealed partial class TypeChecker : AstVisitor<GrobType> {
     // (ComputeReturnCompatibility) exactly as the struct name stack does for structs.
     private readonly Stack<ArrayTypeDescriptor?> _functionReturnArrayDescriptors = new();
 
+    // The map twin of the stack above (D-464): non-null when the enclosing fn's declared
+    // return type is map<string, V> with a known value type, so a returned map's value type
+    // is checked against it and a call's result carries it (_callResultMapDescriptors).
+    // Pushed and popped in lockstep with _functionReturnArrayDescriptors in VisitFnDecl.
+    private readonly Stack<MapTypeDescriptor?> _functionReturnMapDescriptors = new();
+
     private readonly Dictionary<LambdaExpr, FunctionTypeDescriptor> _lambdaDescriptors =
         new(ReferenceEqualityComparer.Instance);
 
@@ -204,6 +210,14 @@ public sealed partial class TypeChecker : AstVisitor<GrobType> {
     // array-literal initialiser does. Keyed by reference identity, matching
     // _callResultDescriptors.
     private readonly Dictionary<CallExpr, ArrayTypeDescriptor> _callResultArrayDescriptors =
+        new(ReferenceEqualityComparer.Instance);
+
+    // _callResultMapDescriptors is the map twin (D-464): a call whose callee returns
+    // map<string, V>, a declared function or a function value, records the value descriptor
+    // so a map argument, an assignment or an annotation given the call's result is compared
+    // by its value type as a map literal or a map binding is. Keyed by reference identity,
+    // matching the dictionaries above.
+    private readonly Dictionary<CallExpr, MapTypeDescriptor> _callResultMapDescriptors =
         new(ReferenceEqualityComparer.Instance);
 
     // _arrayLiteralDescriptors maps each array-literal expression to its inferred element
@@ -690,15 +704,17 @@ public sealed partial class TypeChecker : AstVisitor<GrobType> {
     /// <summary>
     /// Returns the value-type descriptor of an arbitrary map-typed expression — an
     /// identifier bound to a map-typed symbol, a map literal (D-376), or a parenthesised
-    /// grouping of either. Mirrors <see cref="ArrayDescriptorOf"/>'s shape. There is still no
-    /// non-trivial map-returning native call to carry a call-result descriptor (<c>env.all()</c>
-    /// is flat <c>map&lt;string, string&gt;</c> with no consumer needing its value identity), so
-    /// only these three tiers are handled. The expression must already have been visited so its
+    /// grouping of either. Mirrors <see cref="ArrayDescriptorOf"/>'s shape. A call to a declared
+    /// function, or through a function value, that returns <c>map&lt;string, V&gt;</c> carries
+    /// its value descriptor (D-464). A native call does not: there is still no map-returning
+    /// native whose value identity a consumer needs (<c>env.all()</c> is a flat
+    /// <c>map&lt;string, string&gt;</c>). The expression must already have been visited so its
     /// descriptor is recorded.
     /// </summary>
     private MapTypeDescriptor? MapDescriptorOf(Expression expr) => expr switch {
         IdentifierExpr id => LookupSymbol(id.Name)?.MapDescriptor,
         MapLiteralExpr literal => _mapLiteralDescriptors.GetValueOrDefault(literal),
+        CallExpr call => _callResultMapDescriptors.GetValueOrDefault(call),
         GroupingExpr grp => MapDescriptorOf(grp.Inner),
         // D-401: a '??'-unwrapped nullable map (m ?? map<string,int>{}) must keep its
         // value descriptor — otherwise indexing the result silently regresses to
@@ -1138,13 +1154,15 @@ public sealed partial class TypeChecker : AstVisitor<GrobType> {
     /// element type could not be determined — an empty literal with no annotation, a
     /// value that flowed through <see cref="GrobType.Unknown"/>) stays permissive,
     /// mirroring how an <see cref="GrobType.Unknown"/> scalar is already treated
-    /// elsewhere. Recurses into the nested descriptor for a <c>T[][]</c> element, and
-    /// compares a function-typed element's shapes as two function types are (D-463), so a
-    /// <c>(fn(int): int)[]</c> is not a <c>(fn(float): float)[]</c>.
+    /// elsewhere, and so does an <see cref="GrobType.Error"/> element, a literal whose
+    /// elements disagreed having reported that already (D-464). Recurses into the nested
+    /// descriptor for a <c>T[][]</c> element, and compares a function-typed element's shapes
+    /// as two function types are (D-463), so a <c>(fn(int): int)[]</c> is not a
+    /// <c>(fn(float): float)[]</c>.
     /// </summary>
     private static bool ArrayElementAssignable(ArrayTypeDescriptor? from, ArrayTypeDescriptor? to) {
         if (from is null || to is null) return true;
-        if (from.ElementKind == GrobType.Unknown || to.ElementKind == GrobType.Unknown) return true;
+        if (from.ElementKind is GrobType.Unknown or GrobType.Error || to.ElementKind is GrobType.Unknown or GrobType.Error) return true;
         if (from.ElementKind != to.ElementKind) return false;
         if (to.ElementNamedTypeName is not null && from.ElementNamedTypeName != to.ElementNamedTypeName) return false;
         return to.ElementKind switch {
@@ -1180,6 +1198,24 @@ public sealed partial class TypeChecker : AstVisitor<GrobType> {
             _ => true,
         };
     }
+
+    /// <summary>
+    /// Whether <paramref name="value"/>, of a kind already known assignable to
+    /// <paramref name="targetKind"/>, has the array element type or the map value type the
+    /// target records (D-464): the one check every store of an array or a map shares, a
+    /// binding's initialiser, an assignment to a binding or a field, a field's value and
+    /// default, an argument, a parameter's default and a return. It is
+    /// <see cref="ArrayElementAssignable"/> or <see cref="MapValueAssignable"/>, so the
+    /// rule is the binding's own, widening and permissiveness included. A target of any other
+    /// kind has no such identity.
+    /// </summary>
+    private bool CollectionIdentityAssignable(
+            GrobType targetKind, ArrayTypeDescriptor? targetArray, MapTypeDescriptor? targetMap, Expression value) =>
+        targetKind switch {
+            GrobType.Array or GrobType.NullableArray => ArrayElementAssignable(ArrayDescriptorOf(value), targetArray),
+            GrobType.Map or GrobType.NullableMap => MapValueAssignable(MapDescriptorOf(value), targetMap),
+            _ => true,
+        };
 
     /// <summary>
     /// Returns <see cref="ErrorCatalog.E0104"/> when a nullable value is assigned
