@@ -42,11 +42,18 @@ Both lines of work merged, and Chris is clearing the session.
 
 ## Next session, first action
 
-Ask Chris what to take on next. On the first `docs`-tier PR, one that changes a design document, the wiki, an error example or `README.md` and nothing else, confirm that both Build & Test legs ran the full build and tests, and that Format Check passed with its steps skipped.
+Ask Chris what to take on next. On the first `docs`-tier PR, one that changes a design document, the wiki, an error example or `README.md` and nothing else, check the CI run's evidence, not just the pass marks:
+
+- the classify job's log prints `Change tier: docs`;
+- on both Build & Test legs, the Checkout, Setup .NET, Restore dependencies, Build and Test steps succeeded rather than being skipped;
+- on Format Check, the Checkout, Setup .NET and Check formatting steps were skipped;
+- the SBOM and SonarCloud jobs were skipped.
+
+`gh api repos/grob-lang/grob/actions/runs/<run>/jobs` lists each step's conclusion.
 
 ## Open for the maintainer
 
-- **D-466's `inert` path is proven in CI.** This hand-off's own PR, #287, passed both Build & Test legs and Format Check in 11–13 seconds under their required names, and the SBOM and Sonar jobs were skipped. The pre-push gate skipped the push as `inert`. The `docs` tier has not yet run in CI.
+- **D-466's `inert` path is proven in CI**, on this hand-off's own PR #287 (CI run 47328659599). The classify job printed `Change tier: inert`. On both Build & Test legs only "Skip for an inert change" ran; Checkout, Setup .NET, Restore dependencies, Build, Test and Upload test results were all `skipped`. Format Check's Checkout, Setup .NET and Check formatting steps were `skipped`. Each of those required jobs concluded `success` under its required name, and the SBOM and SonarCloud jobs were skipped. The pre-push gate skipped the push as `inert`. The `docs` tier has not yet run in CI.
 - **Open register rows from this session** (`docs/design/grob-open-questions.md`): R-113, a lambda in a ternary's or switch's arm, or beside another lambda in an array literal, gets no type from the site. R-110 was narrowed to a store of a function with no tracked shape.
 - **`coverage-policy.md` drift**: the workflow's `**/bench/**` coverage exclusion has no entry in that document's *Excluded files* list (pre-existing).
 - **Benchmarks** were not run for D-465. It adds compile-time work only. The canonical benchmark job is Chris's.
