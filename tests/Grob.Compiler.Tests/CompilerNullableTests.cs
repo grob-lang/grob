@@ -287,7 +287,8 @@ public sealed class CompilerNullableTests {
                 or OpCode.GetLocal
                 or OpCode.SetLocal => 1,
             OpCode.GetProperty
-                or OpCode.SetProperty => 1,
+                or OpCode.SetProperty
+                or OpCode.NewStruct => 1,
             OpCode.Jump
                 or OpCode.JumpIfFalse
                 or OpCode.JumpIfTrue => 2,
