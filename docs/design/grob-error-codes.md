@@ -422,8 +422,8 @@ read by `grob --explain Exxxx`.
 - **Category:** Type
 - **Introduced:** v1
 - **Status:** pre-release
-- **Description:** A `readonly` value cannot be mutated. This includes mutating fields of a `readonly` struct or appending to a `readonly` array. A named type's properties (D-356) are read-only on every binding, so `d.year = 2020` on a `date` is E0204 by assignment, compound assignment or `++`/`--` (D-440).
-- **Source decision:** D-291 (deep immutability); D-440 (named-type properties).
+- **Description:** A `readonly` value cannot be mutated. This includes mutating fields of a `readonly` struct or appending to a `readonly` array. A named type's properties (D-356) are read-only on every binding, so `d.year = 2020` on a `date` is E0204 by assignment, compound assignment or `++`/`--` (D-440). So are the properties of the built-in types: `length` and `isEmpty` of an array and of a string, and `length`, `isEmpty`, `keys` and `values` of a map (D-469).
+- **Source decision:** D-291 (deep immutability); D-440 (named-type properties); D-469 (built-in type properties).
 
 ---
 
@@ -1513,3 +1513,5 @@ _Updated August 2026 — D-415: the braceless `param` declaration grammar (D-410
 _Updated November 2026 — the `regex` increment (D-440) added one code: E0602 (invalid regex pattern), the second entry in the E06xx sub-block of the Type category, beside E0601, bringing the total from 120 to 121. D-432 Decision 5 specified it and D-316 required it to be minted with its source. No existing code fits: E0601 is `guid`-specific, and E5702 is a Runtime-category code that ADR-0014 keeps off compile-time diagnostics. E0204 also gains a sentence: a named type's properties are read-only (D-440), with no code added._
 
 _Updated November 2026 — D-445: E5303's description named `fs.read()`, a function that has never existed; it now names `fs.readText()`. No title changed and no code added: the two `fs` codes D-445 calls for are minted by the `fs` increment with their source (D-316, R-52). Count unchanged at 121._
+
+_Updated December 2026 — D-469: E0204's description names the properties of the built-in types (the array, string and map properties) beside a named type's, since an assignment to one is refused with it. No title changed and no code added. Count unchanged at 122._
