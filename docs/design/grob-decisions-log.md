@@ -20290,7 +20290,7 @@ An `Error`-typed argument is skipped, so `exit(undefinedName)` is the one E1001.
 reports E0003 alone, since the check does not run. A call in value position, `y := exit("s")`,
 reports E0004 at the argument and then E1004 at the call, as `y := exit(1, 2)` reports E0003 and
 then E1004 by the same path. No compiler or VM change: a program that reaches the compiler has an
-`int` argument.
+`int` argument or, under Decision 2, one of unknown type.
 
 **Decision 2 — an `unknown`-typed argument is accepted** (Chris's ruling). It is the permissive
 rule member-method checks use, and `[1, 2].each(x => exit(x))` keeps running: it exits with `1`,
@@ -20554,7 +20554,7 @@ _(Full detail in `grob-vm-architecture.md`)_
 ---
 
 _This document is the authoritative decisions record for Grob._
-_December 2026 — D-468 added, with a source change. **`exit`'s argument must be an `int`**: any other type is E0004_
+_December 2026 — D-468 added, with a source change. **`exit`'s argument must be an `int`**: any other known type is E0004_
 _at the argument, so `exit("s")`, `exit(nil)`, `exit(1.5)` and `exit(true)` no longer stop in the VM with a kind_
 _mismatch. By Chris's rulings an `unknown`-typed argument is accepted, and stays with R-63 and R-89 where it_
 _reaches the VM, and `int?` is refused like any `int` parameter, a narrowed one excepted. R-92 closed. Refines D-110._
