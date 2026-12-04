@@ -65,6 +65,20 @@ public sealed class OracleOutcomeTests {
         Assert.Equal(new Signature(PipelinePhase.Run, FindingClass.ExitRange, bucket), finding.Signature);
     }
 
+    // R-92 (D-468): a non-int exit argument was an internal-error finding at the Run phase;
+    // it is now a compile-time diagnostic.
+    [Theory]
+    [InlineData("exit(\"s\")\n")]
+    [InlineData("exit(nil)\n")]
+    [InlineData("exit(1.5)\n")]
+    [InlineData("exit(true)\n")]
+    public void Run_ExitNonIntArgument_IsDiagnosticsNotAFinding(string source) {
+        OracleResult result = Run(source);
+
+        Assert.Equal(OutcomeKind.Diagnostics, result.Outcome);
+        Assert.Empty(result.Findings);
+    }
+
     [Fact]
     public void Run_EndlessLoop_IsBoundedNotAFinding() {
         OracleResult result = Run("while (true) {\n}\n");

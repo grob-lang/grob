@@ -83,6 +83,79 @@ public sealed class TypeCheckerPrintExitTests {
     }
 
     // -----------------------------------------------------------------------
+    // The argument's type (R-92, D-468): exit takes an int, so any other type is E0004
+    // at the argument rather than a kind-mismatch fault inside the VM.
+    // -----------------------------------------------------------------------
+
+    [Theory]
+    [InlineData("""exit("s")""", "string")]
+    [InlineData("exit(nil)", "nil")]
+    [InlineData("exit(1.5)", "float")]
+    [InlineData("exit(true)", "bool")]
+    public void Exit_NonIntArgument_ReportsSingleE0004AtArgument(string source, string typeName) {
+        DiagnosticBag bag = Check(source);
+        Diagnostic diag = Assert.Single(bag.Errors);
+        Assert.Equal(ErrorCatalog.E0004.Code, diag.Code);
+        Assert.Equal(1, diag.Range.Start.Line);
+        Assert.Equal(6, diag.Range.Start.Column);
+        Assert.Equal(
+            $"Argument 1 to 'exit' has type '{typeName}', which is not assignable to parameter of type 'int'.",
+            diag.Message);
+    }
+
+    [Fact]
+    public void Exit_NullableIntArgument_ReportsSingleE0004() {
+        DiagnosticBag bag = Check("n: int? := 3\nexit(n)");
+        Diagnostic diag = Assert.Single(bag.Errors);
+        Assert.Equal(ErrorCatalog.E0004.Code, diag.Code);
+        Assert.Equal(2, diag.Range.Start.Line);
+        Assert.Equal(6, diag.Range.Start.Column);
+        Assert.Equal(
+            "Argument 1 to 'exit' has type 'int?', which is not assignable to parameter of type 'int'.",
+            diag.Message);
+    }
+
+    [Fact]
+    public void Exit_NarrowedNullableInt_NoDiagnostics() {
+        DiagnosticBag bag = Check("n: int? := 3\nif (n != nil) {\n    exit(n)\n}");
+        Assert.False(bag.HasErrors, FormatErrors(bag));
+    }
+
+    [Fact]
+    public void Exit_ErroredArgument_ReportsOnlyRootCause() {
+        DiagnosticBag bag = Check("exit(undefinedName)");
+        Diagnostic diag = Assert.Single(bag.Errors);
+        Assert.Equal(ErrorCatalog.E1001.Code, diag.Code);
+    }
+
+    [Fact]
+    public void Exit_TwoNonIntArguments_ReportsOnlyE0003() {
+        DiagnosticBag bag = Check("""exit("a", "b")""");
+        Diagnostic diag = Assert.Single(bag.Errors);
+        Assert.Equal(ErrorCatalog.E0003.Code, diag.Code);
+    }
+
+    [Fact]
+    public void Exit_UnknownTypedArgument_NoDiagnostics() {
+        // An element of an array method's lambda is Unknown-typed: the check is permissive,
+        // as member-method checks are. An Unknown-typed non-int still reaches the VM (D-468).
+        DiagnosticBag bag = Check("[1, 2].each(x => exit(x))");
+        Assert.False(bag.HasErrors, FormatErrors(bag));
+    }
+
+    [Fact]
+    public void Exit_ValuePositionNonInt_ReportsE0004AndE1004() {
+        DiagnosticBag bag = Check("""y := exit("s")""");
+        Assert.Equal(2, bag.Errors.Count());
+        Diagnostic argument = Assert.Single(bag.Errors, d => d.Code == ErrorCatalog.E0004.Code);
+        Assert.Equal(1, argument.Range.Start.Line);
+        Assert.Equal(11, argument.Range.Start.Column);
+        Diagnostic value = Assert.Single(bag.Errors, d => d.Code == ErrorCatalog.E1004.Code);
+        Assert.Equal(1, value.Range.Start.Line);
+        Assert.Equal(6, value.Range.Start.Column);
+    }
+
+    // -----------------------------------------------------------------------
     // Used where a value is expected — the crash this fix eliminates.
     // -----------------------------------------------------------------------
 
