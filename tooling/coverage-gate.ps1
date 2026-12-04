@@ -22,10 +22,10 @@
         .artifacts/coverage-gate/TestResults/<guid>/coverage.opencover.xml
       * Aggregated console summary printed to stdout
 
-    Change tiers (D-466): run as a pre-push hook, the script classifies the pushed range
-    through classify-changes.ps1 and skips the test run when only prose nothing reads
-    changed (tier inert). A first push of a branch is classified from its merge base with
-    origin/main. Run by hand, or when the range cannot be read, it runs in full.
+    Change tiers (D-466): run as a pre-push hook, the script classifies the whole branch
+    being pushed, from its merge base with origin/main to the pushed commit, through
+    classify-changes.ps1, and skips the test run when only prose nothing reads changed
+    (tier inert). Run by hand, or when the branch cannot be read, it runs in full.
 #>
 
 [CmdletBinding()]
@@ -35,23 +35,26 @@ param(
 
 $ErrorActionPreference = "Stop"
 
-# The tier of the range pre-commit is pushing, from the refs it passes to a pre-push hook.
-# Fails open: anything it cannot read gives full.
+# The tier of the branch pre-commit is pushing. It reads only the pushed commit,
+# PRE_COMMIT_TO_REF, and compares it with its merge base with origin/main, never with
+# PRE_COMMIT_FROM_REF: for a new branch pre-commit sends the parent of the first commit no
+# remote holds, so a branch stacked on another pushed branch would be classified from its
+# newest commits alone. Fails open: anything it cannot read gives full.
 function Get-PushTier {
     try {
-        $from = $env:PRE_COMMIT_FROM_REF
         $to = $env:PRE_COMMIT_TO_REF
-        if (-not $from -or -not $to -or $to -match '^0+$') { return 'full' }
-        if ($from -match '^0+$') {
-            # A new branch: pre-commit sends no old ref, so compare with where it left main.
-            $from = (git merge-base origin/main $to 2>$null | Out-String).Trim()
-            if ($LASTEXITCODE -ne 0 -or -not $from) { return 'full' }
-        }
+        if (-not $to -or $to -match '^0+$') { return 'full' }
+        $from = (git merge-base origin/main $to 2>$null | Out-String).Trim()
+        if ($LASTEXITCODE -ne 0 -or -not $from) { return 'full' }
         # --no-renames lists a renamed file's old path as a deletion, so moving code into an
-        # inert folder still reads as a code change. core.quotePath=false keeps a non-ASCII
-        # path unquoted so the tier patterns can match it.
-        $files = @(git -c core.quotePath=false diff --no-renames --name-only $from $to)
+        # inert folder still reads as a code change. -z ends each path with NUL and quotes
+        # none, so a path holding a quote, a tab or a non-ASCII character reaches the
+        # patterns as itself; one holding a line break cannot travel one per line to the
+        # classifier, so it gives full.
+        $raw = (git diff -z --no-renames --name-only $from $to | Out-String)
         if ($LASTEXITCODE -ne 0) { return 'full' }
+        $files = @($raw.TrimEnd("`r", "`n") -split "`0" | Where-Object { $_ })
+        if (@($files | Where-Object { $_ -match "[`r`n]" }).Count -gt 0) { return 'full' }
         $classifier = Join-Path $PSScriptRoot 'classify-changes.ps1'
         $answer = ($files | pwsh -NoProfile -NonInteractive -File $classifier | Out-String).Trim()
         if ($LASTEXITCODE -ne 0 -or $answer -notin 'full', 'docs', 'inert') { return 'full' }

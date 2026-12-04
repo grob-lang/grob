@@ -23,7 +23,9 @@ git diff --no-renames --name-only main... | pwsh -NoProfile -File tooling/classi
 `-PerFile` prints each path's own tier, which shows which file made a change `full`.
 Always pass `--no-renames`: with rename detection on, git lists only a renamed file's new
 path, so code moved into an inert folder would read as inert. CI and the pre-push gate both
-pass it.
+pass it, and list paths with `-z`, since git quotes a path holding a non-ASCII character, a
+quote, a tab or a backslash. The pre-push gate classifies the whole branch, from its merge
+base with `origin/main`, not the range pre-commit hands it.
 
 ## Placing a new path
 

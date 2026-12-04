@@ -23,10 +23,15 @@ runs:
           # A pull request checks out its merge commit, whose first parent is the base
           # branch's head, so this diff is exactly the files the pull request changes.
           # --no-renames lists a renamed file's old path as a deletion, so moving code
-          # into an inert folder still reads as a code change. core.quotePath=false
-          # keeps a non-ASCII path unquoted so the tier patterns can match it.
-          $files = @(git -c core.quotePath=false diff --no-renames --name-only HEAD^1 HEAD)
-          if ($LASTEXITCODE -eq 0) {
+          # into an inert folder still reads as a code change. -z ends each path with NUL
+          # and quotes none, so a path holding a quote, a tab or a non-ASCII character
+          # reaches the patterns as itself; one holding a line break cannot travel one
+          # per line to the classifier, so it leaves the tier full.
+          $raw = (git diff -z --no-renames --name-only HEAD^1 HEAD | Out-String)
+          $diffOk = $LASTEXITCODE -eq 0
+          $files = @($raw.TrimEnd("`r", "`n") -split "`0" | Where-Object { $_ })
+          $hasLineBreak = @($files | Where-Object { $_ -match "[`r`n]" }).Count -gt 0
+          if ($diffOk -and -not $hasLineBreak) {
             $answer = ($files | pwsh -NoProfile -NonInteractive -File tooling/classify-changes.ps1 | Out-String).Trim()
             if ($LASTEXITCODE -eq 0 -and $answer -in 'full', 'docs', 'inert') { $tier = $answer }
           }

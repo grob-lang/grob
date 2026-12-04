@@ -31,6 +31,7 @@ public sealed class ChangeTierTests {
     [InlineData("full", "a-new-top-level-folder/notes.md")]
     [InlineData("full", "docs/a-new-docs-folder/notes.md")]
     [InlineData("inert", @"docs\dev\crash-oracle.md")]
+    [InlineData("inert", "docs/dev/a \"quoted\" name.md", "docs/dev/café.md")]
     public void Classify_ChangedPaths_GivesTheHighestTier(string expected, params string[] paths) =>
         Assert.Equal(expected, Classify(paths));
 
@@ -126,10 +127,13 @@ public sealed class ChangeTierTests {
         output.Replace("\r\n", "\n", StringComparison.Ordinal).Split('\n', StringSplitOptions.RemoveEmptyEntries);
 
     private static string[] TrackedFiles() {
-        // core.quotePath=false: git otherwise quotes a path with a non-ASCII character,
-        // "docs/caf\303\251.md", which the guards' prefix checks would pass over.
-        string[] files = Lines(Execute("git", ["-c", "core.quotePath=false", "ls-files"], []));
+        // -z: git otherwise quotes a path holding a non-ASCII character, a quote, a tab or a
+        // backslash, "docs/caf\303\251.md", which the guards' prefix checks would pass over.
+        string[] files = Execute("git", ["ls-files", "-z"], []).Split('\0', StringSplitOptions.RemoveEmptyEntries);
         Assert.True(files.Length > 0, "git ls-files listed no tracked files; the live guards need the repository's git metadata.");
+        string[] withLineBreaks = [.. files.Where(path => path.Contains('\n') || path.Contains('\r'))];
+        Assert.True(withLineBreaks.Length == 0,
+            "Tracked paths holding a line break cannot be classified one per line: " + string.Join(", ", withLineBreaks));
         return files;
     }
 
