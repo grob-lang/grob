@@ -42,11 +42,11 @@ Both lines of work merged, and Chris is clearing the session.
 
 ## Next session, first action
 
-Check this hand-off's own PR, the first `inert` one: its `Build & Test (ubuntu-latest)`, `Build & Test (windows-latest)` and `Format Check` must show "passed", not "expected". Then ask Chris what to take on next.
+Ask Chris what to take on next. On the first `docs`-tier PR, one that changes a design document, the wiki, an error example or `README.md` and nothing else, confirm that both Build & Test legs ran the full build and tests, and that Format Check passed with its steps skipped.
 
 ## Open for the maintainer
 
-- **The `inert` path is unproven in CI.** If this PR's required checks show "expected", the D-466 step-skip design failed. The fix is in `.github/workflows/ci.yml`, and nothing slips through meanwhile because a failed classification runs everything. The first `docs`-tier PR is still to come.
+- **D-466's `inert` path is proven in CI.** This hand-off's own PR, #287, passed both Build & Test legs and Format Check in 11–13 seconds under their required names, and the SBOM and Sonar jobs were skipped. The pre-push gate skipped the push as `inert`. The `docs` tier has not yet run in CI.
 - **Open register rows from this session** (`docs/design/grob-open-questions.md`): R-113, a lambda in a ternary's or switch's arm, or beside another lambda in an array literal, gets no type from the site. R-110 was narrowed to a store of a function with no tracked shape.
 - **`coverage-policy.md` drift**: the workflow's `**/bench/**` coverage exclusion has no entry in that document's *Excluded files* list (pre-existing).
 - **Benchmarks** were not run for D-465. It adds compile-time work only. The canonical benchmark job is Chris's.
