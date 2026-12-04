@@ -740,7 +740,8 @@ public sealed partial class Compiler {
         // the generic Visit(node.Callee) below entirely: that path would route the
         // MemberAccessExpr callee through VisitMemberAccess's GetProperty emission, which
         // has no primitive arm (D-362's gap) and must not gain one — the whole rewrite
-        // happens here instead, receiver injected as arg[0].
+        // happens here instead, receiver injected as arg[0]. A '?.' call, on a nullable
+        // receiver or not, wraps the rewrite in a nil guard (D-470, R-66).
         if (node.ResolvedPrimitiveNativeName is string primitiveNative) {
             EmitPrimitiveMemberCall(node, (MemberAccessExpr)node.Callee, primitiveNative, line);
             return null;
@@ -873,6 +874,8 @@ public sealed partial class Compiler {
         _chunk.WriteByte(ToByteOperand(qualifiedIdx, "primitive-member native name"), line);
 
         Visit(callee.Target);
+        int nilSite = callee.IsOptional ? EmitPrimitiveNilGuardOpen(line) : -1;
+
         // The checker binds every primitive call it resolves to a native, and a call that
         // failed to bind never reaches the compiler.
         BoundArgumentList binding = node.ResolvedBinding!;
@@ -880,6 +883,39 @@ public sealed partial class Compiler {
 
         _chunk.WriteOpCode(OpCode.Call, line);
         _chunk.WriteByte(ToByteOperand(binding.Slots.Count + 1, CallArgumentCountOperand), line);
+        if (callee.IsOptional) EmitPrimitiveNilGuardClose(nilSite, line);
+    }
+
+    /// <summary>
+    /// Opens the nil guard around a primitive rewrite reached through <c>?.</c> (D-470,
+    /// R-66). The stack is <c>[native, receiver]</c>: the VM calls the callee pushed first,
+    /// so the native sits under the receiver and there is no swap to reorder them.
+    /// <see cref="OpCode.IsNil"/> and <see cref="OpCode.JumpIfTrue"/> both peek, so the
+    /// test bool sits above the receiver on the nil path; the non-nil path pops it here.
+    /// Returns the forward-jump site <see cref="EmitPrimitiveNilGuardClose"/> patches.
+    /// </summary>
+    private int EmitPrimitiveNilGuardOpen(int line) {
+        _chunk.WriteOpCode(OpCode.IsNil, line);
+        int nilSite = EmitJump(OpCode.JumpIfTrue, line);
+        _chunk.WriteOpCode(OpCode.Pop, line);          // pop false
+        return nilSite;
+    }
+
+    /// <summary>
+    /// Closes the nil guard <see cref="EmitPrimitiveNilGuardOpen"/> opened, after the
+    /// <see cref="OpCode.Call"/> that leaves one result on the non-nil path. The nil path
+    /// arrives with <c>[native, nil, true]</c>: <c>PopN 3</c> discards all three and
+    /// <see cref="OpCode.Nil"/> is the expression's value, so both paths leave one value.
+    /// </summary>
+    private void EmitPrimitiveNilGuardClose(int nilSite, int line) {
+        int skipSite = EmitJump(OpCode.Jump, line);
+
+        PatchJump(nilSite);
+        _chunk.WriteOpCode(OpCode.PopN, line);
+        _chunk.WriteByte(3, line);                     // native, nil receiver, true
+        _chunk.WriteOpCode(OpCode.Nil, line);
+
+        PatchJump(skipSite);
     }
 
     /// <summary>
@@ -1006,17 +1042,18 @@ public sealed partial class Compiler {
 
         // D-066: a bare primitive instance-property access (string first) — resolved by
         // the type checker (ResolvedPrimitiveNativeName) to a qualified native rewrite,
-        // the receiver as the native's sole argument. No IsOptional wrap: this arm is
-        // only ever reached for a statically non-nullable receiver (the checker's
-        // generic nullable guards above already reject or short-circuit a nullable one
-        // before this field is ever set), so the wrap would be permanently dead code.
+        // the receiver as the native's sole argument. A '?.' access wraps the rewrite in
+        // a nil guard (D-470, R-66): the checker keeps the name for a nullable receiver
+        // too, and a primitive has no run-time property table for GetProperty to read.
         if (node.ResolvedPrimitiveNativeName is string primitiveNative) {
             int qualifiedIdx = _chunk.AddConstant(GrobValue.FromString(primitiveNative));
             _chunk.WriteOpCode(OpCode.GetGlobal, line);
             _chunk.WriteByte(ToByteOperand(qualifiedIdx, "primitive-member native name"), line);
             Visit(node.Target);
+            int nilSite = node.IsOptional ? EmitPrimitiveNilGuardOpen(line) : -1;
             _chunk.WriteOpCode(OpCode.Call, line);
             _chunk.WriteByte(1, line);
+            if (node.IsOptional) EmitPrimitiveNilGuardClose(nilSite, line);
             return null;
         }
 

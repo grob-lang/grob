@@ -104,6 +104,110 @@ public sealed class OptionalChainMethodCallTests {
     }
 
     // -----------------------------------------------------------------------
+    // R-66 / D-470: a '?.' call on a nullable primitive receiver. A primitive method is
+    // compile-time sugar for a qualified native (D-066), so the checker keeps the rewrite
+    // and the compiler wraps it in the nil guard. Each row prints one value.
+    // -----------------------------------------------------------------------
+
+    [Theory]
+    [InlineData("ns: string? := \"ab\"\nprint(ns?.padLeft(5))\n", "   ab")]
+    [InlineData("ns: string? := \"ab\"\nprint(ns?.padLeft(5, char: \"*\"))\n", "***ab")]
+    [InlineData("ns: string? := \"ab\"\nprint(ns?.padLeft(5, \"-\"))\n", "---ab")]
+    [InlineData("ns: string? := \"ab\"\nprint(ns?.upper())\n", "AB")]
+    [InlineData("ns: string? := \"  ab \"\nprint(ns?.trim()?.upper())\n", "AB")]
+    [InlineData("n: int? := 42\nprint(n?.toString())\n", "42")]
+    [InlineData("n: int? := -3\nprint(n?.abs())\n", "3")]
+    [InlineData("f: float? := 2.6\nprint(f?.round())\n", "3")]
+    [InlineData("f: float? := 2.678\nprint(f?.roundTo(1))\n", "2.7")]
+    [InlineData("b: bool? := true\nprint(b?.toString())\n", "true")]
+    public void NonNilPrimitiveReceiver_CallsNative(string source, string expected) {
+        string stdout = RunAndAssertSuccess(source);
+
+        Assert.Equal($"{expected}{NL}", stdout);
+    }
+
+    [Theory]
+    [InlineData("ns: string? := nil\nprint(ns?.padLeft(5))\n")]
+    [InlineData("ns: string? := nil\nprint(ns?.padLeft(5, char: \"*\"))\n")]
+    [InlineData("ns: string? := nil\nprint(ns?.trim()?.upper())\n")]
+    [InlineData("n: int? := nil\nprint(n?.toString())\n")]
+    [InlineData("n: int? := nil\nprint(n?.abs())\n")]
+    [InlineData("f: float? := nil\nprint(f?.round())\n")]
+    [InlineData("f: float? := nil\nprint(f?.roundTo(1))\n")]
+    [InlineData("b: bool? := nil\nprint(b?.toString())\n")]
+    public void NilPrimitiveReceiver_ShortCircuitsToNil(string source) {
+        string stdout = RunAndAssertSuccess(source);
+
+        Assert.Equal($"nil{NL}", stdout);
+    }
+
+    [Fact]
+    public void NilPrimitiveReceiverInsideAFunction_LeavesTheStackBalanced() {
+        // The nil path pops the native, the nil receiver and the test bool, then pushes
+        // nil. A miscount shows here as a wrong value in the surrounding expression.
+        string stdout = RunAndAssertSuccess(
+            "fn pad(ns: string?): string {\n" +
+            "    a := 7\n" +
+            "    v := ns?.padLeft(4) ?? \"none\"\n" +
+            "    return \"${a}:${v}\"\n" +
+            "}\n" +
+            "print(pad(nil))\n" +
+            "print(pad(\"x\"))\n");
+
+        Assert.Equal($"7:none{NL}7:   x{NL}", stdout);
+    }
+
+    [Fact]
+    public void NonNilPrimitiveReceiver_ArgumentsAreEvaluated() {
+        string stdout = RunAndAssertSuccess(
+            "width: fn(): int := () => {\n" +
+            "    print(\"ARGUMENT RAN\")\n" +
+            "    return 4\n" +
+            "}\n" +
+            "ns: string? := \"x\"\n" +
+            "print(ns?.padLeft(width()))\n");
+
+        Assert.Equal($"ARGUMENT RAN{NL}   x{NL}", stdout);
+    }
+
+    [Fact]
+    public void NilPrimitiveReceiver_ArgumentsAreNotEvaluated() {
+        // A function-typed binding, not a bare fn declaration: R-82 types the latter
+        // unknown, which would hide a checker-side defect.
+        string stdout = RunAndAssertSuccess(
+            "width: fn(): int := () => {\n" +
+            "    print(\"ARGUMENT RAN\")\n" +
+            "    return 4\n" +
+            "}\n" +
+            "ns: string? := nil\n" +
+            "print(ns?.padLeft(width()))\n");
+
+        Assert.Equal($"nil{NL}", stdout);
+        Assert.DoesNotContain("ARGUMENT RAN", stdout);
+    }
+
+    [Fact]
+    public void NonNilNominalReceiver_DateAddDays_EvaluatesCall() {
+        // Regression guard: a named-type receiver keeps the GetProperty path.
+        string stdout = RunAndAssertSuccess(
+            "d: date? := date.parse(\"2026-04-05\")\n" +
+            "print(d?.addDays(1)?.day)\n");
+
+        Assert.Equal($"6{NL}", stdout);
+    }
+
+    [Fact]
+    public void NonNullablePrimitiveReceiver_OptionalCall_EvaluatesCall() {
+        // D-470: the guard keys on '?.', so a non-nullable receiver carries one that
+        // never fires.
+        string stdout = RunAndAssertSuccess(
+            "s: string := \"ab\"\n" +
+            "print(s?.upper())\n");
+
+        Assert.Equal($"AB{NL}", stdout);
+    }
+
+    // -----------------------------------------------------------------------
     // Regression guards
     // -----------------------------------------------------------------------
 
@@ -192,12 +296,9 @@ public sealed class OptionalChainMethodCallTests {
 
     [Fact]
     public void ChainedCallOnNonNilReceiver_EvaluatesEachLink() {
-        // Array-of-array (not string) deliberately: GetProperty dispatches array/map/
-        // struct receivers by their actual runtime kind regardless of static type, but
-        // has no arm for a raw String receiver — a real, separate, pre-existing gap
-        // (confirmed: `s?.upper()` on a *non-nil* `string?` already crashes today with
-        // "opcode GetProperty 'upper' on receiver of kind String not yet implemented",
-        // independent of this fix). Reported, not fixed here — out of this brief's scope.
+        // Array-of-array: GetProperty dispatches array/map/struct receivers by their
+        // actual runtime kind. A primitive receiver takes the guarded rewrite instead
+        // (D-470); NonNilPrimitiveReceiver_CallsNative covers that.
         string stdout = RunAndAssertSuccess(
             "a: int[][]? := [[1, 2, 3]]\n" +
             "print(a?.first()?.first())\n");

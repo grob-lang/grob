@@ -292,8 +292,10 @@ public sealed class CompilerCallEmissionCharacterisationTests {
     // guarded call now emits the bound argument list, so the omitted default is filled
     // (Constant " ", Call 2) where the source-order emission supplied one argument to a
     // native of two. The complete call below is the form that must stay byte-identical.
-    // These bytes characterise, they do not endorse: GetProperty has no string arm, so a
-    // non-nil receiver faults the VM. That is R-66, filed by D-452; its fix changes this pin.
+    // Re-pinned by D-470 (R-66): the guarded call is the primitive rewrite wrapped in a nil
+    // guard. The native is pushed first, so the nil path discards it, the nil receiver and
+    // the test bool (PopN 3) before pushing nil. GetProperty has no string arm, so the old
+    // shape faulted the VM on a non-nil receiver.
     [Fact]
     public void OptionalChainCall_PrimitivePadLeft_EmitsPinnedBytes() =>
         AssertEmits("""
@@ -302,21 +304,17 @@ public sealed class CompilerCallEmissionCharacterisationTests {
             """, """
             Constant [0] String "x"
             DefineGlobal [1] String "ns"
+            GetGlobal [2] String "string.padLeft"
             GetGlobal [1] String "ns"
-            IsNil
-            JumpIfTrue 6
-            Pop
-            GetProperty [2] String "padLeft"
-            Jump 1
-            Pop
             IsNil
             JumpIfTrue 10
             Pop
             Constant [3] Int 5
             Constant [4] String " "
-            Call 2
-            Jump 1
-            Pop
+            Call 3
+            Jump 3
+            PopN 3
+            Nil
             DefineGlobal [5] String "t"
             Return
             """);
@@ -329,22 +327,39 @@ public sealed class CompilerCallEmissionCharacterisationTests {
             """, """
             Constant [0] String "x"
             DefineGlobal [1] String "ns"
+            GetGlobal [2] String "string.padLeft"
             GetGlobal [1] String "ns"
-            IsNil
-            JumpIfTrue 6
-            Pop
-            GetProperty [2] String "padLeft"
-            Jump 1
-            Pop
             IsNil
             JumpIfTrue 10
             Pop
             Constant [3] Int 5
             Constant [4] String "*"
-            Call 2
-            Jump 1
-            Pop
+            Call 3
+            Jump 3
+            PopN 3
+            Nil
             DefineGlobal [5] String "t"
+            Return
+            """);
+
+    [Fact]
+    public void OptionalChainProperty_PrimitiveLength_EmitsPinnedBytes() =>
+        AssertEmits("""
+            ns: string? := "x"
+            n := ns?.length
+            """, """
+            Constant [0] String "x"
+            DefineGlobal [1] String "ns"
+            GetGlobal [2] String "string.length"
+            GetGlobal [1] String "ns"
+            IsNil
+            JumpIfTrue 6
+            Pop
+            Call 1
+            Jump 3
+            PopN 3
+            Nil
+            DefineGlobal [3] String "n"
             Return
             """);
 }

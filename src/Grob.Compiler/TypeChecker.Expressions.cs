@@ -1004,16 +1004,13 @@ public sealed partial class TypeChecker {
         GrobType underlyingType = GrobTypeHelpers.ElementType(receiverType);
         GrobType underlyingResult = DispatchMemberAccessCall(node, memberAccess, argTypes, underlyingType);
 
-        // D-400 invariant, deliberately preserved: a nullable receiver's '?.' call must
-        // always take the IsNil-guarded generic compiler emission path
-        // (EmitOptionalChainCall), never the unguarded primitive-native rewrite.
-        // ValidatePrimitiveMemberCall (reached via DispatchMemberAccessCall above, driven
-        // by the underlying non-nullable primitive type) sets this field unconditionally;
-        // clearing it here — the one deliberate exception to "reuse unchanged" — is what
-        // CompilerOptionalChainCallTests.NullablePrimitiveOptionalCall_TakesGuardedPathNotPrimitiveRewrite
-        // and TypeCheckerPrimitiveMemberTests.OptionalChainCallOnNullableString_DoesNotSetPrimitiveNativeRewrite
-        // both pin.
-        node.ResolvedPrimitiveNativeName = null;
+        // D-470 (R-66): ResolvedPrimitiveNativeName, which ValidatePrimitiveMemberCall set
+        // above from the underlying non-nullable primitive type, stays on the node. A
+        // primitive method is compile-time sugar for a qualified native (D-066) and the VM
+        // has no primitive arm for GetProperty, so the compiler emits the rewrite wrapped
+        // in an IsNil guard (EmitPrimitiveMemberCall). Earlier (D-400) the name was
+        // cleared here, which sent a non-nil nullable primitive to GetProperty and faulted
+        // the VM.
 
         if (underlyingResult is GrobType.Unknown or GrobType.Error) return underlyingResult;
 
@@ -2069,16 +2066,12 @@ public sealed partial class TypeChecker {
         GrobType underlyingType = GrobTypeHelpers.ElementType(targetType);
         GrobType underlyingResult = DispatchMemberAccessProperty(node, underlyingType);
 
-        // D-400/D-402 invariant, preserved on the property-access path: the compiler's own
-        // VisitMemberAccess (Compiler.Expressions.cs) checks ResolvedPrimitiveNativeName
-        // BEFORE IsOptional, and the primitive-native rewrite it triggers has no nil guard
-        // at all. ResolvePrimitiveMemberPropertyAccess (reached via
-        // DispatchMemberAccessProperty above, driven by the underlying non-nullable
-        // primitive type) sets that field unconditionally; clearing it here — the one
-        // deliberate exception to "reuse unchanged" — stops a nullable '?.' receiver's
-        // property access from silently bypassing the IsNil-guarded generic GetProperty
-        // emission and passing a nil receiver straight into a qualified native.
-        node.ResolvedPrimitiveNativeName = null;
+        // D-470 (R-66): ResolvedPrimitiveNativeName, which ResolvePrimitiveMemberPropertyAccess
+        // set above from the underlying non-nullable primitive type, stays on the node.
+        // VisitMemberAccess (Compiler.Expressions.cs) checks it before the generic
+        // GetProperty path and wraps the rewrite in an IsNil guard when the access is '?.',
+        // so a nil receiver never reaches the native. Earlier (D-403) the name was cleared
+        // here, which sent a non-nil nullable primitive to GetProperty and faulted the VM.
 
         if (underlyingResult is GrobType.Unknown or GrobType.Error) return underlyingResult;
 

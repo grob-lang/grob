@@ -175,11 +175,12 @@ public sealed class TypeCheckerPrimitiveNamedArgumentTests {
     }
 
     // -----------------------------------------------------------------------
-    // A nullable receiver binds the same way, and keeps the guarded path.
+    // A nullable receiver binds the same way, and keeps the primitive rewrite (D-470),
+    // which the compiler wraps in a nil guard.
     // -----------------------------------------------------------------------
 
     [Fact]
-    public void NullablePrimitiveCall_NamedDefault_BindsAndTakesTheGuardedPath() {
+    public void NullablePrimitiveCall_NamedDefault_BindsAndKeepsThePrimitiveRewrite() {
         var bag = new DiagnosticBag();
         CompilationUnit unit = Parser.Parse(
             Lexer.Scan("""
@@ -191,7 +192,7 @@ public sealed class TypeCheckerPrimitiveNamedArgumentTests {
 
         Assert.False(bag.HasErrors, string.Join("; ", bag.Errors.Select(d => d.Message)));
         CallExpr call = FindLastCall(unit);
-        Assert.Null(call.ResolvedPrimitiveNativeName);
+        Assert.Equal("string.padLeft", call.ResolvedPrimitiveNativeName);
         Assert.Equal([new BoundSlot(0, null), new BoundSlot(1, null)], Slots(call));
     }
 }

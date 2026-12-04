@@ -1,44 +1,6 @@
 {
   "entries": [
     {
-      "row": "R-66",
-      "signature": "Run|Exception|GrobInternalException: opcode GetProperty '…' on receiver of kind String not yet implemented.",
-      "programs": [
-        "tests/Grob.Compiler.Tests/CompilerCallEmissionCharacterisationTests.cs@2d84c7e9f6010d9e",
-        "tests/Grob.Compiler.Tests/CompilerCallEmissionCharacterisationTests.cs@b154e16df9df1f1a",
-        "tests/Grob.Compiler.Tests/TypeCheckerPrimitiveMemberTests.cs@daa3a397b6beffed",
-        "tests/Grob.Compiler.Tests/TypeCheckerPrimitiveMemberTests.cs@293ffe5312eace62",
-        "docs/wiki/Type-Registry/string.md@6cfd8d900d015c13/nullable-receiver/1",
-        "tests/Grob.Compiler.Tests/TypeCheckerPrimitiveMemberTests.cs@daa3a397b6beffed/route-value/1"
-      ]
-    },
-    {
-      "row": "R-66",
-      "signature": "Run|Exception|GrobInternalException: opcode GetProperty '…' on receiver of kind Int not yet implemented.",
-      "programs": [
-        "tests/Grob.Compiler.Tests/TypeCheckerPrimitiveMemberTests.cs@ceb7feae79ac9828",
-        "tests/Grob.Integration.Tests/Sprint9IncrementA1aTests.cs@d3c14b9ca6341978/nullable-receiver/0"
-      ]
-    },
-    {
-      "row": "R-66",
-      "signature": "Run|Exception|GrobInternalException: opcode GetProperty '…' on receiver of kind Float not yet implemented.",
-      "programs": [
-        "tests/Grob.Compiler.Tests/TypeCheckerPrimitiveMemberTests.cs@78da76698845584e",
-        "docs/wiki/Type-Registry/float.md@cddd7ef0f75d567f/nullable-receiver/0",
-        "tests/Grob.Integration.Tests/Sprint9IncrementA1aTests.cs@fe6fbed5394c8c3c/nullable-receiver/1",
-        "tests/Grob.Integration.Tests/Sprint9IncrementA1aTests.cs@f2662cfe520570a6/nullable-receiver/0"
-      ]
-    },
-    {
-      "row": "R-66",
-      "signature": "Run|Exception|GrobInternalException: opcode GetProperty '…' on receiver of kind Bool not yet implemented.",
-      "programs": [
-        "tests/Grob.Compiler.Tests/TypeCheckerPrimitiveMemberTests.cs@2000b56d861dc4da",
-        "docs/wiki/Type-Registry/bool.md@317a39ce9cebf30b/nullable-receiver/1"
-      ]
-    },
-    {
       "row": "R-71",
       "signature": "Check|Sentinel|no-declaration|AssignmentStmt.Target/MemberAccessExpr.Target|E0206",
       "programs": [

@@ -466,6 +466,7 @@ ubiquity not quality. Python owns education but is dynamically typed. Grob targe
 | D-467 | December 2026 | Compiler — bytecode emission, exception handling; Deferred Work Register | **An early exit that crosses a `finally` holding a `try`/`finally` compiles, and runs that `try` once where the copy completes.** A `return`, `break` or `continue` compiles a copy of each `finally` it crosses (D-275), and `VisitReturn` and `EmitCrossedFinallies` walked the enclosing contexts while the copy's nested `try` pushed and popped its own on the same stack, stopping the compile with E9001. Both walk a snapshot now; the push and pop are balanced, and E2207 keeps any exit inside the copy from reading the walk. Each copy of the nested `try` is a region of its own, and runs once where the copy completes. A `throw` from an early exit's copy of a `finally` reaches the same `try`'s `catch` and runs the `finally` again, which predates this and is filed as R-114. Rejected: walking the stack by index. R-81 closed. No opcode or code; count unchanged at 122. |
 | D-468 | December 2026 | Compiler — type checker; Deferred Work Register | **`exit`'s argument must be an `int`.** `CheckExitArgumentType` reports E0004 at the argument, in `input`'s wording, when its type is not assignable to `int`: `exit("s")`, `exit(nil)`, `exit(1.5)` and `exit(true)` no longer reach the VM's kind-mismatch fault. An errored argument is skipped, a wrong count in statement position is E0003 alone, and a call in value position with a wrong argument type or count reports E0004 or E0003, then E1004, and one with a valid argument, `y := exit(1)`, reports E1004 alone. By Chris's rulings an `unknown`-typed argument is accepted, so `["a"].each(x => exit(x))` still reaches the VM and stays with R-63 and R-89, and `int?` is refused like any `int` parameter, so a non-nil `int?` that ran is now E0004, while a narrowed one compiles. Refines D-110. R-92 closed. No error code; count unchanged at 122. |
 | D-469 | December 2026 | VM — member assignment; Compiler — type checker; Deferred Work Register | **Assigning a member of `nil` raises E5201, and assigning a property of a built-in type is E0204.** The VM's `SetProperty` has the `IsNil` arm `GetProperty` has, so `c := nil` then `c.x = 5` raises E5201 as a catchable `NilError` where it stopped with an internal error, and the two arms share one message. By Chris's ruling E0204 covers every built-in property, `length` and `isEmpty` of an array and of a string and `length`, `isEmpty`, `keys` and `values` of a map, by `=`, `+=` and `++`/`--`: each property resolver records its receiver and `ReportReadonlyMemberTarget` reports `'length' is a read-only property of 'T[]'` at the target's line and column, after a `readonly` root and a named type's property. A built-in property assigned through a receiver of unknown type still stops the VM; R-76 now names it. Refines D-440. R-84 and R-104 closed. No error code; count unchanged at 122. |
+| D-470 | December 2026 | Compiler — type checker, bytecode emission; Deferred Work Register | **A `?.` call or property read on a primitive receiver keeps the primitive rewrite, wrapped in a nil guard.** `ns: string? := "ab"` then `ns?.padLeft(5)` stopped the VM with `opcode GetProperty 'padLeft' on receiver of kind String not yet implemented`, because D-400 and D-403 held that a nullable primitive receiver never takes the primitive rewrite and cleared the checker's native name, sending it to a `GetProperty` that has no primitive arm (D-066 forbids one). The checker now keeps the name, and the compiler emits `GetGlobal <native>`, the receiver, `IsNil`, `JumpIfTrue`, `Pop`, the bound arguments with defaults filled, `Call n+1` and `Jump`, then on the nil path `PopN 3` and `Nil`: the native sits under the receiver because the VM calls the callee pushed first, and a nil receiver does not evaluate the arguments. A property read is the same with `Call 1`. The guard keys on `?.`, so a non-nullable receiver's `s?.upper()` also carries one that never fires, as a struct's does. Named-type, array and map receivers keep `GetProperty`. Supersedes D-400 and D-403 in part. R-66 closed; the four R-66 entries leave the oracle's `known-findings.json`. No opcode, no code; count unchanged at 122. |
 
 ---
 
@@ -10491,7 +10492,7 @@ cited, retained unedited as historical evidence and not touched by this entry ei
 
 Area: Compiler — bytecode emission (optional chaining)
 Supersedes: none
-Superseded by: none
+Superseded by: D-470 (in part — the invariant that a nullable primitive receiver never takes the primitive rewrite; a `?.` on a primitive now keeps the rewrite and the compiler wraps it in a nil guard)
 Refines: D-380 (the finding this closes), D-377 (the property-path precedent mirrored)
 
 **The defect, empirically reproduced before any fix.** D-380 found and deliberately
@@ -10940,7 +10941,7 @@ unmodified for the nullable path).
 
 Area: Compiler — type system (`?.` property-access dispatch, side-channel-helper `??` symmetry)
 Supersedes: none
-Superseded by: none
+Superseded by: D-470 (in part — the same invariant on the property path: the checker no longer clears a nullable `?.` receiver's primitive native name, and the compiler guards the rewrite)
 Refines: D-402 (Finding 1, the property/call asymmetry it flagged, now closed; the two `NilCoalesce` findings it deferred, now closed), D-401 (the `NilCoalesce`-arm convention this generalises), D-400 (the `?.` runtime guard preserved unchanged), D-362 (the permissive-`Unknown` catalogue, updated by citation), D-374 (the `MapTypeDescriptor` machinery reused unmodified)
 
 **Finding 1 — the main fix, and the property/call asymmetry D-402 flagged but did not
@@ -20413,6 +20414,99 @@ code).
 
 ---
 
+### D-470 — A `?.` call or property read on a primitive receiver keeps the primitive rewrite, wrapped in a nil guard; R-66 closed (December 2026)
+
+Area: Compiler — type checker, bytecode emission; Deferred Work Register
+Supersedes: D-400 (in part — the invariant that a nullable primitive receiver never takes the primitive rewrite), D-403 (in part — the same invariant on the property path)
+Superseded by: none
+Refines: D-066, D-402, D-446
+
+**A bug fix with no opcode, no code, no token, no AST node and no grammar production**; the count
+stays at 122. R-66 reached it: `ns: string? := "ab"` then `print(ns?.padLeft(5))` type-checked and
+stopped with `internal error: opcode GetProperty 'padLeft' on receiver of kind String not yet
+implemented`, and so did a `?.` call on an `int?`, `float?` or `bool?` and the property read
+`s?.length` on a non-nil `string?`.
+
+**The decision.** The type checker no longer clears `ResolvedPrimitiveNativeName` for a nullable
+receiver, on the call path (`ResolveNullableMemberAccessCall`) or the property path
+(`ResolveNullableMemberAccess`). The name the underlying non-nullable primitive resolved stays on the
+node, and the compiler emits the primitive rewrite wrapped in one nil guard whenever the access is
+`?.`:
+
+```
+GetGlobal "string.padLeft"        callee, pushed first
+<receiver>
+IsNil
+JumpIfTrue -> nil
+Pop                               the false
+<bound arguments, defaults filled>
+Call n+1
+Jump -> end
+nil: PopN 3                       the native, the nil receiver and the true
+     Nil
+end:
+```
+
+A property read is the same with `Call 1` and no arguments. The VM calls the callee that was pushed
+first, so the native sits under the receiver and no swap opcode is needed; `IsNil` and `JumpIfTrue`
+both peek, so the nil path arrives holding three values and `PopN 3` followed by `Nil` leaves the
+one result both paths owe. The arguments are emitted between the guard and the `Call`, so a nil
+receiver does not evaluate them, as D-400 requires of every `?.` call. Chris ruled this over the
+alternative of giving `GetProperty` a primitive arm.
+
+**Why D-400's and D-403's invariant goes.** Both held that a nullable primitive receiver must take
+the generic guarded `GetProperty` emission, because the primitive rewrite had no guard. That was
+sound while the guard was missing, and it was what the VM could not run: `GetProperty` has no
+`String`, `Int`, `Float` or `Bool` arm, and D-066 forbids adding one, since a primitive method is
+compile-time sugar for a qualified native. The invariant therefore sent every non-nil nullable
+primitive to a fault, and the nil case was the only one that worked. Keeping the rewrite and adding
+the guard the rewrite lacked meets both: the nil path short-circuits as before and the non-nil path
+runs the native.
+
+**The guard keys on `?.`, not on the receiver's nullability.** `s: string := "ab"` then
+`s?.upper()` compiled to the unguarded rewrite before; it now carries a guard that never fires, as
+a struct receiver's `?.` does. The checker accepts `?.` on a non-nullable receiver, and one rule
+for the compiler (`IsOptional` means a guard) is simpler than a second one that reads the
+receiver's type. The cost is four extra instructions executed on a path that cannot be nil.
+`NonNullablePrimitiveOptionalCall_AlsoCarriesTheGuard` pins the shape so dropping it is a decision.
+
+**What is not changed.** A named-type receiver (`date?`, `guid?`) and an array or map receiver
+keep the generic `GetProperty` path and `EmitOptionalChainCall`; only a call or property the
+checker resolved to a primitive native takes the new arm. A plain `.` on a primitive emits no guard
+(`NonOptionalPrimitiveCall_CarriesNoGuard`). The result type is unchanged: a nullable receiver's
+`?.` result is still the underlying result widened to its nullable form.
+
+**Rejected.** A primitive arm in `GetProperty`: D-066 forbids it, and it would put a table of
+primitive methods in the VM hot path. A `Swap` opcode to put the receiver under the native: an
+opcode for a shape `PopN` already covers. Re-evaluating the receiver on the nil path, which would
+run its side effects twice.
+
+**Tests.** `CompilerCallEmissionCharacterisationTests` re-pins `?.padLeft(5)` and
+`?.padLeft(5, "*")` to the guarded rewrite and adds `?.length`.
+`CompilerOptionalChainCallTests` pins the full instruction list and the resolved jump targets for a
+call and a property, that the arguments sit between the guard and the nil path, the non-nullable
+`?.` shape and the unguarded plain `.`. The three checker tests that asserted the name was cleared
+now assert `string.upper`, `string.length` and `string.padLeft`. `OptionalChainMethodCallTests` runs
+each primitive type to its value and to `nil`, the named default, a chain, a nil receiver inside a
+function with a local (stack balance), and an argument with a side effect through a function-typed
+binding, which runs on the non-nil path only. `OptionalChainPropertyAccessRuntimeTests` runs
+`s?.length` for a non-nil and a nil receiver.
+
+**Measured.** Through `grob run` on the rebuilt CLI, `ns?.padLeft(5)` printed `   ab`, a nil `ns`
+gave `nil`, and `?.` on `int?`, `float?` and `bool?` printed their values and `nil`. The crash
+oracle's `corpus` command reported no `new` and no `stale` line after the four R-66 entries left
+`known-findings.json`; the finding that entry list named for
+`TypeCheckerPrimitiveMemberTests.cs@daa3a397b6beffed/route-value/1` no longer occurs, so that
+program is not re-filed under R-76.
+
+**Spec and register edits in this commit.** `grob-open-questions.md`: R-66 closed.
+
+Cites D-066 (primitive members as qualified natives), D-400 and D-403 (what this supersedes in
+part), D-402 (the nullable dispatch it keeps), D-446 (bound arguments), D-451 and D-453 (the
+oracle), D-420 (the register) and D-308 (no new code).
+
+---
+
 
 ## Post-MVP Decisions
 
@@ -20642,7 +20736,12 @@ _(Full detail in `grob-vm-architecture.md`)_
 ---
 
 _This document is the authoritative decisions record for Grob._
-_December 2026 — D-469 added, with a source change. **Assigning a member of `nil` raises E5201, and assigning a_
+_December 2026 — D-470 added, with a source change. **A `?.` call or property read on a primitive receiver keeps the_
+_primitive rewrite, wrapped in a nil guard**: `ns?.padLeft(5)` on a non-nil `string?` prints `   ab` and a nil `ns`_
+_gives `nil`, for `string?`, `int?`, `float?` and `bool?`, where it faulted the VM on a `GetProperty` no primitive has._
+_The checker keeps the native name; the compiler emits `IsNil`, `JumpIfTrue`, the call and, on the nil path, `PopN 3`_
+_and `Nil`. D-400 and D-403 superseded in part. R-66 closed. No opcode, no code; count unchanged at 122._
+_Previous: December 2026 — D-469 added, with a source change. **Assigning a member of `nil` raises E5201, and assigning a_
 _property of a built-in type is E0204**: the VM's `SetProperty` has `GetProperty`'s `IsNil` arm, so `c.x = 5` on_
 _`nil` is a catchable `NilError`, and by Chris's ruling `length` and `isEmpty` of an array and a string and `length`,_
 _`isEmpty`, `keys` and `values` of a map are refused with E0204 by `=`, `+=` and `++`/`--`. A built-in property_

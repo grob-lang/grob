@@ -670,40 +670,33 @@ public sealed class TypeCheckerPrimitiveMemberTests {
     }
 
     [Fact]
-    public void OptionalChainCallOnNullableString_DoesNotSetPrimitiveNativeRewrite() {
-        // The critical D-400 invariant this fix must never break: a nullable receiver's
-        // '?.' call must always take the IsNil-guarded generic compiler emission path
-        // (EmitOptionalChainCall), never the unguarded primitive-native rewrite —
-        // CallExpr.ResolvedPrimitiveNativeName must stay null even though the typing is
-        // now resolved via the underlying non-nullable 'string' method table. Pinned
-        // independently of CompilerOptionalChainCallTests' bytecode-level proof of the
-        // same invariant.
+    public void OptionalChainCallOnNullableString_SetsPrimitiveNativeRewrite() {
+        // D-470 reverses D-400's invariant: a nullable receiver's '?.' call keeps the
+        // primitive-native rewrite the underlying non-nullable 'string' method table
+        // resolves, and the compiler wraps that rewrite in a nil guard. Pinned
+        // independently of the compiler tests' bytecode-level proof.
         var (unit, bag) = TypeCheckSource("""
             s: string? := "abc"
             x := s?.upper()
             """);
         Assert.False(bag.HasErrors, $"unexpected: {FormatErrors(bag)}");
         CallExpr call = Assert.Single(CollectCalls(unit));
-        Assert.Null(call.ResolvedPrimitiveNativeName);
+        Assert.Equal("string.upper", call.ResolvedPrimitiveNativeName);
+        Assert.Equal(GrobType.NullableString, call.ResolvedReturnType);
     }
 
     [Fact]
-    public void OptionalChainPropertyOnNullableString_Length_DoesNotSetPrimitiveNativeRewrite() {
-        // D-403's property-access mirror of the D-400 invariant above:
-        // MemberAccessExpr.ResolvedPrimitiveNativeName is checked BEFORE IsOptional by
-        // the compiler's own VisitMemberAccess (Compiler.Expressions.cs) — reusing the
-        // primitive property-dispatch arm against the underlying type for a nullable
-        // '?.' receiver's typing would, without this guard, silently route the compiler
-        // around the IsNil-guarded generic GetProperty path and pass a nil receiver
-        // straight into the qualified native. Must stay null even though the field type
-        // is now resolved via the underlying non-nullable 'string' property table.
+    public void OptionalChainPropertyOnNullableString_Length_SetsPrimitiveNativeRewrite() {
+        // D-470 reverses D-403's property-access mirror of D-400's invariant: the
+        // primitive property rewrite is kept for a nullable '?.' receiver and the
+        // compiler guards it, instead of the checker clearing the name.
         var (unit, bag) = TypeCheckSource("""
             s: string? := "abc"
             x := s?.length
             """);
         Assert.False(bag.HasErrors, $"unexpected: {FormatErrors(bag)}");
         MemberAccessExpr access = Assert.Single(CollectMemberAccesses(unit), m => m.Member == "length");
-        Assert.Null(access.ResolvedPrimitiveNativeName);
+        Assert.Equal("string.length", access.ResolvedPrimitiveNativeName);
         Assert.Equal(GrobType.NullableInt, access.ResolvedFieldType);
     }
 
