@@ -1270,7 +1270,7 @@ public sealed partial class TypeChecker {
         // distinguish int[][] from string[][], so int[][].contains(string[]) must be
         // rejected — mirroring the typed-function array-argument check (CheckArgument).
         if (compatible && descriptor.ElementKind is GrobType.Array or GrobType.NullableArray &&
-                !ArrayElementAssignable(ArrayDescriptorOf(argExpr), descriptor.ElementArrayDescriptor)) {
+                !ArrayElementAssignableAtSite(argExpr, descriptor.ElementArrayDescriptor)) {
             compatible = false;
         }
         // Struct nominal identity (D-303): the flat GrobType.Struct tag does not distinguish
@@ -1513,7 +1513,7 @@ public sealed partial class TypeChecker {
         // shapes are tracked (D-463).
         bool compatible = IsAssignableToElementShape(argType, valueExpr, descriptor.ValueKind, descriptor.ValueFunctionDescriptor);
         if (compatible && descriptor.ValueKind is GrobType.Array or GrobType.NullableArray &&
-                !ArrayElementAssignable(ArrayDescriptorOf(valueExpr), descriptor.ValueArrayDescriptor)) {
+                !ArrayElementAssignableAtSite(valueExpr, descriptor.ValueArrayDescriptor)) {
             compatible = false;
         }
         if (compatible && IsStructNominalMismatch(descriptor.ValueKind, descriptor.ValueNamedTypeName, valueExpr)) {

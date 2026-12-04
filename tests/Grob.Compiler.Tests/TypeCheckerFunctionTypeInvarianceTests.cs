@@ -462,6 +462,32 @@ public sealed class TypeCheckerFunctionTypeInvarianceTests {
             """);
 
     [Fact]
+    public void ArrayElement_LambdaLiteralArrayStoredIntoANestedFloatReturnArray_IsAccepted() =>
+        AssertNoErrors("""
+            xss: (fn(): float)[][] := [[() => 1.5]]
+            xss[0] = [() => 1]
+            xss.append([() => 2])
+            xss.insert(0, [() => 3])
+            """);
+
+    [Fact]
+    public void MapValue_LambdaLiteralArrayStoredIntoAFloatReturnArrayValue_IsAccepted() =>
+        AssertNoErrors("""
+            fn use(m: map<string, (fn(): float)[]>): void {
+                m.set("k", [() => 1])
+                m["j"] = [() => 2]
+            }
+            """);
+
+    [Fact]
+    public void ArrayElement_HeldArrayOfContextFreeLambdasStoredIntoANestedFloatReturnArray_IsE0001() =>
+        AssertSingleError("""
+            xss: (fn(): float)[][] := [[() => 1.5]]
+            ys := [() => 1]
+            xss[0] = ys
+            """, "E0001", 3, 10);
+
+    [Fact]
     public void Binding_LambdaReturningAnArrayOfLambdasToAFloatReturnArray_IsAccepted() =>
         AssertNoErrors("""
             g: fn(): (fn(): float)[] := () => [() => 1]
@@ -966,7 +992,7 @@ public sealed class TypeCheckerFunctionTypeInvarianceTests {
     // An index of unknown type could be an int, so the store is accepted, and the read is
     // refused for the element's own return.
     [Fact]
-    public void ArrayElement_InsertAtAnUnknownIndex_IsAccepted() =>
+    public void ArrayElement_InsertAtAnUnknownIndex_IsAcceptedAndAFloatReturnReadIsRefused() =>
         AssertSingleError("""
             fn id(f: fn(): int): fn(): int { return f }
             mk := (i) => {

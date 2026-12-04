@@ -544,6 +544,8 @@ public sealed class IntToFloatWideningTests {
     [InlineData("xs: (fn(): float)[] := [() => 1.5]\nxs.append(() => 1)", 1)]
     [InlineData("xs: (fn(): float)[] := [() => 1.5]\nxs.insert(0, () => 1)", 1)]
     [InlineData("xs: (fn(): float)[][] := [[() => 1]]", 0)]
+    [InlineData("xs: (fn(): float)[][] := [[() => 1.5]]\nxs[0] = [() => 1]", 1)]
+    [InlineData("xs: (fn(): float)[][] := [[() => 1.5]]\nxs.append([() => 1])", 1)]
     public void Lambda_IntResultAtAFloatReturnSite_IsWidenedInItsChunk(string source, int index) =>
         Assert.Equal(WidenedLambda, Ops(Lambdas(Compile(source))[index].Bytecode));
 

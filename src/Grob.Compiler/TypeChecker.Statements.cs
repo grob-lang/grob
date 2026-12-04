@@ -667,7 +667,7 @@ public sealed partial class TypeChecker {
         if (compatible && elementType is GrobType.Array or GrobType.NullableArray) {
             ArrayTypeDescriptor? expectedArrayDescriptor =
                 receiverElementDescriptor?.ElementArrayDescriptor ?? receiverMapDescriptor?.ValueArrayDescriptor;
-            compatible = ArrayElementAssignable(ArrayDescriptorOf(valueExpr), expectedArrayDescriptor);
+            compatible = ArrayElementAssignableAtSite(valueExpr, expectedArrayDescriptor);
         }
         string? expectedNamedTypeName =
             receiverElementDescriptor?.ElementNamedTypeName ?? receiverMapDescriptor?.ValueNamedTypeName;

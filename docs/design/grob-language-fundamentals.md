@@ -1093,8 +1093,8 @@ lambda cannot be used in a position that requires a value.
 
 `return` without an expression is valid only if the lambda is typed as `void`.
 
-Lambda return types are always inferred from the body. There is no syntax to
-declare a lambda's return type in v1.
+A lambda's return type is inferred from its body unless the lambda is written at
+a typed site, below. There is no syntax to declare a lambda's return type in v1.
 
 A lambda written where a function type is expected takes that type when its
 results fit the type's return as values (D-465). The site is an annotated
@@ -1105,7 +1105,11 @@ for a `float` is, and `g: fn(): int? := () => nil` returns `nil`. Anywhere else 
 lambda has the return its body gives, and two function types are compared
 invariantly: `k := () => 1` is a `fn(): int`, so `h: fn(): float := k` is a
 compile error (E0001), and so is `ys: (fn(): float)[] := xs` after
-`xs := [() => 1]`. Annotate the binding to give the lambda its type.
+`xs := [() => 1]`. Annotate the binding to give the lambda its type. A lambda in
+a ternary's or a switch expression's arm, or beside another lambda in an array
+literal, is combined with its neighbours before the site is read, so its own
+return must agree with theirs: `xs: (fn(): float)[] := [() => 1, () => 2.5]` is
+a compile error (E0001), `Array literal elements must share a type` (R-113).
 
 ### Reserved identifiers
 
