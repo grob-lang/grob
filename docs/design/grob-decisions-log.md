@@ -469,6 +469,7 @@ ubiquity not quality. Python owns education but is dynamically typed. Grob targe
 | D-470 | December 2026 | Compiler — type checker, bytecode emission; Deferred Work Register | **A `?.` call or property read on a primitive receiver keeps the primitive rewrite, wrapped in a nil guard.** `ns: string? := "ab"` then `ns?.padLeft(5)` stopped the VM with `opcode GetProperty 'padLeft' on receiver of kind String not yet implemented`, because D-400 and D-403 held that a nullable primitive receiver never takes the primitive rewrite and cleared the checker's native name, sending it to a `GetProperty` that has no primitive arm (D-066 forbids one). The checker now keeps the name, and the compiler emits `GetGlobal <native>`, the receiver, `IsNil`, `JumpIfTrue`, `Pop`, the bound arguments with defaults filled, `Call n+1` and `Jump`, then on the nil path `PopN 3` and `Nil`: the native sits under the receiver because the VM calls the callee pushed first, and a nil receiver does not evaluate the arguments. A property read is the same with `Call 1`. The guard keys on `?.`, so a non-nullable receiver's `s?.upper()` also carries one that never fires, as a struct's does. Named-type, array and map receivers keep `GetProperty`. Supersedes D-400 and D-403 in part. R-66 closed; the four R-66 entries leave the oracle's `known-findings.json`. No opcode, no code; count unchanged at 122. |
 | D-471 | December 2026 | Compiler — type checker; Deferred Work Register | **A member on a value of function type is E1002.** A member call, a property read, an optional-chain read or call on a nullable function and a member assignment on a function-typed binding, parameter, struct field or lambda binding report E1002, `Type 'fn' has no member 'x'. A function value has no properties or methods.`, where they type-checked and stopped the VM with `opcode GetProperty … on receiver of kind Function not yet implemented`. The call arm precedes the named-argument refusal, so `h.frobnicate(a: 1)` is E1002 alone. The column is the receiver's, as at every other E1002 site, not the member's as the row said. By Chris's ruling a receiver of unknown type stays permissive, `nil` and `void` receivers are not widened in, and a declared function used as a value, `h := g` and `addOne.length`, stays as it was because R-82 types it `unknown`; R-82's row and done-when carry those two cases. Supersedes D-377 in part: its re-anchor of `PlainDot_DoesNotEmitIsNilOrJumps` onto a function-typed receiver, called terminal, moves to a user-struct field. R-67 closed. No error code; count unchanged at 122. |
 | D-472 | December 2026 | Compiler — bytecode emission; VM — exception unwinding; Core — handler table; Deferred Work Register | **A `throw` from an early exit's copy of a `finally` leaves every `try` the exit has left.** An early exit leaves each `try` it crosses where that `try`'s `finally` copy begins, or where the next copy outward begins for a catch-only `try`; from there to the transfer the `try` neither catches a `throw` nor runs its `finally` again, and a `try` inside the copied `finally` or one further out may catch it (D-275's replacement of the transfer in flight). `TryRegion` gains `ExitRanges` of `TryExitRange` stretches, empty by default; the compiler's `_openTries`, one entry per `try`, and `EmitExitCopies`, shared by `return`, `break` and `continue`, record them; the VM's `InnermostRegionBelow` skips a region whose stretches hold the throw's position, a callee's throw included. Rejected: jump stubs that emit each copy outside its region, and a marking opcode. Refines D-275, D-457 and D-467. R-114 closed. No opcode or code; count unchanged at 122. |
+| D-473 | December 2026 | Compiler — type checker, constant folding; Error codes; Deferred Work Register | **A constant whose fold faults is E0207; an index on a value with no index is E0018, and an index of the wrong kind is E0001 or E0104.** The checker folds each `const` with the `ConstantFolder` the compiler inlines it with, and a fold that overflows an `int` or divides an `int` or a `float` by zero is E0207 at the operation, where the compiler stopped with an internal error or folded to Infinity or NaN. The folder widens an `int` beside a `float` and compares `==` by IEEE 754, as at run time. `VisitIndex`, which every form of an index resolves through, refuses a receiver of a known type other than an array or a map with E0018, a nullable array or map or a `nil` receiver with E0101 unless narrowed, and an array index other than `int` or a map key other than `string` with E0001, or E0104 when nullable; an unknown receiver or index is not checked. Rejected: reusing the runtime codes, folding E0207 into E0205 and E0018 into E0001. Refines D-273, D-278, D-289, D-293 and D-448. R-68, R-75 and R-93 closed; R-76 extended. Count 122 → 124. |
 
 ---
 
@@ -20673,6 +20674,103 @@ unchanged), D-467 (the snapshot walk this generalises) and ADR-0013 (the opcode 
 
 ---
 
+### D-473 — A constant whose fold faults is E0207; an index on a value with no index is E0018, and an index of the wrong kind is E0001 or E0104; R-68, R-75 and R-93 closed (December 2026)
+
+Area: Compiler — type checker, constant folding; Error codes; Deferred Work Register
+Supersedes: none
+Superseded by: none
+Refines: D-273, D-278, D-289, D-293, D-448
+
+**A bug fix with two new error codes.** E0207 and E0018 are minted, so the count moves from 122
+to 124. The three rows are crash-oracle findings (D-451): each program type-checked and then
+stopped with an internal error, E9001. On 4 December Chris chose the codes below and asked for
+two siblings to be folded in, a `float` fold by zero and a nullable receiver.
+
+**Decision 1 — the checker folds each `const`, and a fold that faults is E0207.** R-68:
+`const x := 1 / 0`, `const x := 1 % 0` and `const m := -9223372036854775807 - 1` then
+`const x := m / -1` stopped the compiler's folding with an internal error. The arithmetic moves
+out of `Compiler.cs` into `ConstantFolder`, which the checker's `VisitConstDecl` runs on every
+`const` of constant form and the compiler runs to inline the value (D-293), so the two cannot
+disagree. A fault is E0207 at the sub-expression whose operation fails, the `BinaryExpr` or
+`UnaryExpr`; the AST records no separate operator position, and E0002 reports at the same node.
+The faults are the ones the same operation raises at run time:
+
+- `int` overflow on `+`, `-`, `*` and unary `-`, and `long.MinValue` divided or taken modulo by
+  `-1` (E5001 at run time);
+- an `int` divided or taken modulo by zero (E5002, E5003);
+- a `float` divided or taken modulo by `0.0` or `-0.0` (E5004, E5005). This is the first
+  sibling: D-273 and D-278 make these throw at run time, but the fold returned Infinity or NaN.
+
+A `const` that reads one whose fold faulted is not folded and reports nothing more. The message
+names the `const` and the fault: `The value of 'const x' cannot be computed at compile time:
+integer division by zero.`
+
+**Decision 2 — a constant folds as its operators run.** Rewriting the folder found two more
+defects in it. A constant mixing `int` and `float`, `const x := 1 + 2.5`, stopped the compiler,
+since no fold arm took a mixed pair; and `const x := 1 == 1.0` folded to `false` where the same
+expression prints `true` at run time. The folder widens an `int` beside a `float`, as the
+operators do at run time (§15, D-273), and `==` and `!=` compare by IEEE 754, as the `Equal` opcode does,
+rather than with `GrobValue.Equals`. An `int` folded into a `const` annotated `float` is widened
+by the same folder, for the checker and the compiler alike.
+
+**Decision 3 — an index on a value of a known type with no index is E0018.** R-75: only an
+array and a map can be indexed at run time, but `one[0]` with `one` an `int`, a `bool`, a
+`float`, a `string` or a `guid` stopped the VM with `GetIndex on receiver of kind … is not
+supported`, and so did an indexed assignment, compound assignment or increment. Every form of an
+index resolves its target through `VisitIndex`, which now refuses a receiver whose type is known
+and is neither an array nor a map, with the subject and its type: `'one' has type 'int', which
+has no index; only an array or a map can be indexed.` A struct is named by its declared name,
+such as `Point` or `guid`. A receiver of unknown type is not reported, as for E0017. The type
+registry's `string` has no indexer, so a string is refused too; `substring` reads by position.
+`CsvRow` and `json.Node` declare indexers in the registry, but neither module exists yet; their
+increments add the receiver arm with the indexer.
+
+**Decision 4 — a nullable array or map receiver is E0101.** The second sibling: `a: int[]? :=
+nil` then `a[0]` type-checked and raised E5201 at run time, where a member on the same value is
+E0101 at compile time (D-402). An index on a receiver of type `T[]?`, `map<K, V>?` or `nil` is
+now E0101 unless narrowed by `if (a != nil)`, and `??` unwraps it. This refuses `m["k"][0]` on a
+map of arrays and `xs.first()[0]`, whose receivers are `T[]?` because a missing key and an empty
+array give `nil`; `m["k"].length` and `xs.first().length` were refused already. Five tests that
+read through such an intermediate now unwrap it with `?? []` and keep what they check.
+
+**Decision 5 — an array index must be an `int` and a map key a `string`.** R-93: `names[names]`,
+`names["x"]`, `names[1.5]` and `names[nil]` stopped the VM with `GrobValue kind mismatch:
+expected Int`, and an `int?` index holding `nil` did too. An index of the wrong kind is E0001 at
+the index; a nullable one is E0104, as an assignment of the same value to a binding of the key
+type would be. A map's key is fixed `string` in v1 (§8), so the same check covers it. An index
+of unknown type is not reported. Neither needs a new code: E0001 is a value of one type where
+another is expected, and the range bounds use it the same way.
+
+**Why two new codes.** ADR-0014's categories keep the runtime codes E5001 to E5005 out of a
+compile-time diagnostic, as E0601's entry records, and E0205 refuses an expression that is not
+of constant form, which `1 / 0` is. E0207 sits beside E0205 in the E02xx block. For an index,
+E0001 compares a value with the type it is expected to have, and no type is expected of a
+receiver; D-448 minted E0017 for the same shape of check on a callee, and E0018 sits beside it.
+**Rejected:** reusing the runtime codes, folding E0207 into E0205 and folding E0018 into E0001.
+
+**Measured.** `TypeCheckerConstantFoldTests` asserts the code, line, column and fault for each
+fault above, through a referenced `const`, in a nested operand and on an annotated `const`, with
+one diagnostic for a faulted `const` and its reader. `CompilerConstantFoldTests` pins the
+inlined value of mixed and boolean folds. `TypeCheckerIndexTests` covers E0018 for each receiver
+kind and form and E0101 with its narrowed and unwrapped cases; it covers E0001 and E0104 on an
+array index and a map key. `ConstantFoldAndIndexRefusalTests` runs each row's reproducers through the CLI,
+each exiting 2 with its code and no E9001, and `OracleOutcomeTests` finds each a diagnostic, not
+a finding. Each new code has a gold-master pair, `const-division-by-zero` and
+`index-non-indexable-value`. The oracle's `check` over this session's reproducers reports one
+finding: `xs.each(x => print(x[0]))`, where the lambda's parameter has an unknown type, so
+nothing is refused and the VM stops; it moves to R-76's done-when.
+
+**Spec in this commit.** `grob-language-fundamentals.md` §24 states that a constant folds as its
+operators run and that a fold that faults is E0207. `grob-type-registry.md` lists the array's
+indexer and records that a `string` has none.
+
+R-68, R-75 and R-93 closed; R-76 extended. Cites D-273 and D-278 (a zero divisor throws, and a
+mixed pair promotes the `int`), D-289
+(the constant forms), D-293 (a constant is inlined), D-402 (a member on a nullable receiver),
+D-448 (E0017, the callee's counterpart) and ADR-0014 (the category scheme).
+
+---
+
 
 ## Post-MVP Decisions
 
@@ -20902,7 +21000,13 @@ _(Full detail in `grob-vm-architecture.md`)_
 ---
 
 _This document is the authoritative decisions record for Grob._
-_December 2026 — D-472 added, with a source change._
+_December 2026 — D-473 added, with a source change._
+_**A constant whose fold faults is E0207, and an index the VM cannot perform is refused at compile time**: the checker_
+_folds each `const` with the folder the compiler uses, reporting an `int` overflow or a zero divisor of either kind at_
+_the operation, and the folder widens a mixed pair and compares by IEEE 754 as at run time. An index on a receiver with_
+_no index is E0018 and on a nullable array or map E0101; an index of the wrong kind is E0001 or E0104. R-68, R-75_
+_and R-93 closed; R-76 extended. Count 122 → 124._
+_Previous: December 2026 — D-472 added, with a source change._
 _**A `throw` from an early exit's copy of a `finally` leaves every `try` the exit has left**: each crossed `try`_
 _with code after its leave point records that stretch, up to the transfer, as a `TryExitRange` on_
 _`TryRegion.ExitRanges`, and the VM's handler walk skips a region whose stretches hold the throw, so the `try`'s_

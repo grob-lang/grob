@@ -111,6 +111,9 @@ of D-291 §4).
 | `right(n: int)`                                    | method   | `→ string`   | Last `n` characters. Throws `IndexError` if n > length      |
 | `toString()`                                       | method   | `→ string`   | Returns the string unchanged — identity for type uniformity |
 
+A `string` has no indexer: `s[0]` is E0018 (D-473). Read a character by position with
+`substring(i, 1)`.
+
 ---
 
 ## `int`
@@ -170,6 +173,12 @@ of D-291 §4).
 | `insert(index: int, value: T)`                             | method   | `→ void`  | Inserts before index. Throws `IndexError` if out of range. Mutates in place.                         |
 | `remove(index: int)`                                       | method   | `→ void`  | Removes element at index. Throws `IndexError` if out of range. Mutates in place.                     |
 | `clear()`                                                  | method   | `→ void`  | Removes all elements. Mutates in place. Binding must not be `const` or `readonly`.                   |
+| `[index: int]`                                             | indexer  | `→ T`     | Zero-based. Throws `IndexError` if out of range.                                                      |
+| `[index: int] = value`                                     | indexer  | `→ void`  | Zero-based. Throws `IndexError` if out of range. Mutates in place.                                    |
+
+**Indexer rules (D-473):** the index must be an `int`: another type is E0001 and an `int?` is
+E0104. Only an array or a map can be indexed; any other receiver is E0018, and a nullable array
+or map (`T[]?`, `map<K, V>?`) is E0101 until narrowed or unwrapped with `??`.
 
 **Mutation rules:**
 

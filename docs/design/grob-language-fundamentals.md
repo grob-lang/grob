@@ -2272,6 +2272,17 @@ value with no runtime cost to resolve. Functions never qualify.
 uses the host .NET runtime's IEEE 754 semantics. Values are stable across
 identical .NET versions.
 
+**Evaluation follows the runtime.** A constant folds to the value its expression
+has at run time: an `int` beside a `float` is widened (§15), and `==` compares by
+IEEE 754. A fold that would raise at run time is a compile error, E0207, at the
+operation that fails (D-473): an `int` result outside the 64-bit range, or an
+`int` or a `float` divided or taken modulo by zero (D-273, D-278).
+
+```grob
+const BATCHES := 0
+const PER_BATCH := 1200 / BATCHES    // E0207: integer division by zero
+```
+
 A violation reports the offending form and suggests `readonly`:
 
 ```
