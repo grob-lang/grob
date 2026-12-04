@@ -92,7 +92,9 @@ public sealed partial class TypeChecker {
         GrobType actual = node.Value is not null ? Visit(node.Value) : GrobType.Nil;
         // A value already in error is not recorded, so its lambda is not rejected again.
         if (actual != GrobType.Error && _lambdaReturns.TryPeek(out List<LambdaReturn>? lambdaReturns)) {
-            lambdaReturns.Add(new LambdaReturn(actual, node.Value is not null ? ExpressionDescriptor(node.Value) : null));
+            lambdaReturns.Add(node.Value is not null
+                ? new LambdaReturn(actual, ExpressionDescriptor(node.Value), ResultIdentity(node.Value, actual))
+                : new LambdaReturn(actual, null));
         }
 
         // An Unknown declared return type (a deferred type) is permissive; cascade
@@ -278,19 +280,106 @@ public sealed partial class TypeChecker {
     }
 
     /// <summary>
+    /// The store twin of <see cref="RecordAssignedFunctionProvenance"/> (D-463): a function
+    /// stored into an element of an array of functions, or a value of a map of functions,
+    /// whether by an index assignment, <c>append</c>, <c>insert</c> or <c>set</c>, ends the
+    /// inferred return of the shape the collection records as an assignment ends a binding's,
+    /// by <see cref="FunctionTypeDescriptor.AfterAssigning"/>. <paramref name="collection"/> is
+    /// the array or map the value goes into. The descriptor is replaced, never edited, and only
+    /// on the binding the store goes through, so an alias taken before it keeps what it read
+    /// (R-96). Callers make no call for a store refused for its value, its <c>insert</c>
+    /// index or its <c>set</c> key, or made through an index that is itself an error; a
+    /// <c>readonly</c> root, whose store
+    /// E0204 refuses, a collection reached other than by index from a binding, a collection
+    /// with no tracked function shape and a value with no tracked shape change nothing.
+    /// </summary>
+    private void RecordStoredFunctionProvenance(Expression collection, Expression value) {
+        if (InitialiserDescriptor(value) is not { } stored) return;
+        if (ArrayDescriptorOf(collection) is { ElementFunctionDescriptor: { } held } array) {
+            ReplaceArrayDescriptor(collection, new ArrayTypeDescriptor(
+                array.ElementKind, array.ElementNamedTypeName, array.ElementArrayDescriptor, held.AfterAssigning(stored)));
+        } else if (MapDescriptorOf(collection) is { ValueFunctionDescriptor: { } heldValue } map) {
+            ReplaceMapDescriptor(collection, new MapTypeDescriptor(
+                map.ValueKind, map.ValueNamedTypeName, map.ValueArrayDescriptor, heldValue.AfterAssigning(stored)));
+        }
+    }
+
+    /// <summary>
+    /// Puts <paramref name="updated"/> where <see cref="ArrayDescriptorOf"/> reads
+    /// <paramref name="collection"/>'s descriptor from: the binding's own, or the element or
+    /// value descriptor of the array or map it indexes, rebuilt outwards to the binding.
+    /// </summary>
+    private void ReplaceArrayDescriptor(Expression collection, ArrayTypeDescriptor updated) {
+        switch (collection) {
+            case GroupingExpr grouping:
+                ReplaceArrayDescriptor(grouping.Inner, updated);
+                break;
+            case IdentifierExpr id when StoreRootSymbol(id) is { } symbol:
+                symbol.ArrayDescriptor = updated;
+                break;
+            case IndexExpr index when ArrayDescriptorOf(index.Target) is { } outer:
+                ReplaceArrayDescriptor(index.Target, new ArrayTypeDescriptor(
+                    outer.ElementKind, outer.ElementNamedTypeName, updated, outer.ElementFunctionDescriptor));
+                break;
+            case IndexExpr index when MapDescriptorOf(index.Target) is { } outerMap:
+                ReplaceMapDescriptor(index.Target, new MapTypeDescriptor(
+                    outerMap.ValueKind, outerMap.ValueNamedTypeName, updated, outerMap.ValueFunctionDescriptor));
+                break;
+        }
+    }
+
+    /// <summary>
+    /// Puts <paramref name="updated"/> where <see cref="MapDescriptorOf"/> reads
+    /// <paramref name="collection"/>'s descriptor from. A map is never an array's element, so
+    /// only a binding, through any grouping, holds one.
+    /// </summary>
+    private void ReplaceMapDescriptor(Expression collection, MapTypeDescriptor updated) {
+        switch (collection) {
+            case GroupingExpr grouping:
+                ReplaceMapDescriptor(grouping.Inner, updated);
+                break;
+            case IdentifierExpr id when StoreRootSymbol(id) is { } symbol:
+                symbol.MapDescriptor = updated;
+                break;
+        }
+    }
+
+    /// <summary>
+    /// The binding a store into a collection goes through, or <see langword="null"/> for a
+    /// <c>readonly</c> one, whose store is refused (E0204) and changes nothing. A <c>const</c>
+    /// holds no array or map (D-289), so it needs no arm.
+    /// </summary>
+    private Symbol? StoreRootSymbol(IdentifierExpr id) =>
+        LookupSymbol(id.Name) is { DeclarationNode: not ReadonlyDecl } symbol ? symbol : null;
+
+    /// <summary>
     /// Whether a value of <paramref name="valueType"/> may be assigned to a binding,
     /// parameter or struct field of <paramref name="targetType"/>. A target whose function
     /// type is known keeps it: the value's shape must match, as a declaration's initialiser
     /// must (D-326, D-448), since a later call through the target is checked against that
-    /// type. A function value whose shape is not tracked, such as an array element, cannot
-    /// be shown to match and is rejected. A target with no tracked shape compares the flat
-    /// kind only.
+    /// type. A function value whose shape is not tracked, such as an anonymous struct's
+    /// field, cannot be shown to match and is rejected. A target with no tracked shape
+    /// compares the flat kind only.
     /// </summary>
     private bool IsAssignableToFunctionShape(
             GrobType valueType, Expression value, GrobType targetType, FunctionTypeDescriptor? targetDescriptor) =>
         targetDescriptor is not null
             ? TypesAreAssignable(valueType, targetType, InitialiserDescriptor(value), targetDescriptor)
             : TypesAreAssignable(valueType, targetType);
+
+    /// <summary>
+    /// Whether a value may be stored as an element of an array, or a value of a map, whose
+    /// element kind is <paramref name="elementKind"/> and whose function shape, for a
+    /// collection of functions, is <paramref name="elementShape"/> (D-463). Two tracked shapes
+    /// are compared as two function types are; a value whose shape is not tracked, a native
+    /// held as a value or an anonymous struct's field, compares the flat kind, as a
+    /// collection with no element descriptor does (D-351) and as such a store did before.
+    /// </summary>
+    private bool IsAssignableToElementShape(
+            GrobType valueType, Expression value, GrobType elementKind, FunctionTypeDescriptor? elementShape) =>
+        elementShape is not null && InitialiserDescriptor(value) is { } valueShape
+            ? TypesAreAssignable(valueType, elementKind, valueShape, elementShape)
+            : TypesAreAssignable(valueType, elementKind);
 
     /// <inheritdoc/>
     /// <remarks>
@@ -615,14 +704,21 @@ public sealed partial class TypeChecker {
             EmitError(ErrorCatalog.E0001,
                 $"Cannot assign value of type '{TypeName(valueType)}' to array element of type '{TypeName(elementType)}'.",
                 node.Value.Range);
+            // A refused value is not stored, so the collection keeps what it held.
+            return GrobType.Unknown;
+        }
+        // An index that is itself an error refuses the store too, with no second diagnostic.
+        if (!_erroneousIndexes.Contains(indexTarget)) {
+            RecordStoredFunctionProvenance(indexTarget.Target, node.Value);
         }
         return GrobType.Unknown;
     }
 
     /// <summary>
     /// Checks an index-write's right-hand side against the receiver's element type
-    /// (D-351) — flat kind, array element type (for a <c>T[][]</c> write), then struct
-    /// nominal identity. Split from <see cref="VisitIndexAssignmentTarget"/> to keep that
+    /// (D-351) — flat kind with a function element's shape (D-463), array element type (for
+    /// a <c>T[][]</c> write), then struct nominal identity. Split from
+    /// <see cref="VisitIndexAssignmentTarget"/> to keep that
     /// method's cognitive complexity under the analyser bar.
     /// </summary>
     private bool IsIndexRhsCompatible(GrobType elementType, IndexExpr indexTarget, Expression valueExpr, GrobType valueType) {
@@ -634,7 +730,12 @@ public sealed partial class TypeChecker {
         // while the equivalent read is correctly rejected. Only one channel ever applies (an
         // array target is never a map target), so the fallback never masks an array descriptor.
         MapTypeDescriptor? receiverMapDescriptor = MapDescriptorOf(indexTarget.Target);
-        bool compatible = TypesAreAssignable(valueType, elementType);
+        // D-463: an element of an array of functions, or a value of a map of functions,
+        // takes only a function of the shape the collection records; a collection or a value
+        // with no tracked shape compares the flat kind.
+        FunctionTypeDescriptor? expectedShape =
+            receiverElementDescriptor?.ElementFunctionDescriptor ?? receiverMapDescriptor?.ValueFunctionDescriptor;
+        bool compatible = IsAssignableToElementShape(valueType, valueExpr, elementType, expectedShape);
         if (compatible && elementType is GrobType.Array or GrobType.NullableArray) {
             ArrayTypeDescriptor? expectedArrayDescriptor =
                 receiverElementDescriptor?.ElementArrayDescriptor ?? receiverMapDescriptor?.ValueArrayDescriptor;
