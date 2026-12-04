@@ -72,7 +72,7 @@ Ask Chris what to take on next. The crash-oracle rows still open are listed belo
   - `Change tier: docs` in the classify job;
   - Build and Test ran on both legs;
   - the format check, SBOM and Sonar were skipped.
-- **Carried from the previous hand-off:** the workflow's `**/bench/**` coverage exclusion is still missing from `docs/dev/coverage-policy.md`. Benchmarks were not run for D-467 to D-472. The VM changes are an `IsNil` test on `SetProperty` (D-469) and a skip on the throw path (D-472); the canonical benchmark job is Chris's.
+- **Carried from the previous hand-off:** the workflow's `**/bench/**` coverage exclusion has no entry in `docs/dev/coverage-policy.md`'s *Excluded files* section, which gives each other exclusion a heading and a reason. It appears only inside the workflow command that the *Implementation* section quotes. Benchmarks were not run for D-467 to D-472. The VM changes are an `IsNil` test on `SetProperty` (D-469) and a skip on the throw path (D-472); the canonical benchmark job is Chris's.
 - **Parallel-run tooling, kept as gitignored scratch in the main checkout:**
   - `.grob-session/parallel-brief.md` (the implementers' brief);
   - `resolve_stack.py` and `resolve_rows.py` (rebase conflict resolvers);
