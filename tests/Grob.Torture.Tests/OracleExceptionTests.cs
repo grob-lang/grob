@@ -9,8 +9,8 @@ namespace Grob.Torture.Tests;
 /// <summary>
 /// An exception from any phase is a finding named by its phase, and a Grob runtime error or
 /// <c>exit(n)</c> is not (prompt §1.1 and §4). The phase hook makes a phase throw on demand, so
-/// these tests do not depend on an open defect; R-63, R-96 and R-60 are pinned from their own
-/// reproducers as well.
+/// these tests do not depend on an open defect; R-63 and R-60 are pinned from their own
+/// reproducers as well, and R-96's reproducer, closed by D-465, runs with no finding.
 /// </summary>
 public sealed class OracleExceptionTests {
     private static readonly OracleBudget Budget = new(TimeSpan.FromSeconds(2), TimeSpan.FromSeconds(10));
@@ -98,12 +98,12 @@ public sealed class OracleExceptionTests {
     }
 
     [Fact]
-    public void Run_R96LambdaReturnGivenIntForAFloatShape_SharesTheSignature() {
-        // R-96, filed by D-460: a lambda assigned to `fn(): float` returns its int unwidened.
+    public void Run_R96LambdaReturnGivenIntForAFloatShape_IsNoFinding() {
+        // R-96 pinned this signature until D-465 closed it: the lambda's int is widened.
         OracleResult result = new Oracle(Budget).Run("k: fn(): float := () => 1\nprint(k() / 2)\n");
 
-        Finding finding = Assert.Single(result.Findings);
-        Assert.Equal(KindMismatchSignature, finding.Signature);
+        Assert.Equal(OutcomeKind.Clean, result.Outcome);
+        Assert.Empty(result.Findings);
     }
 
     [Fact]

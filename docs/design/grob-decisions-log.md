@@ -461,6 +461,7 @@ ubiquity not quality. Python owns education but is dynamically typed. Grob targe
 | D-462 | November 2026 | VM — exception unwinding; Deferred Work Register | **A `finally`'s `throw` that replaces a fault nothing catches is what the run reports, as E5904 naming the replacement at the fault's line and column.** D-275 makes a `throw` from a `finally` replace the error in flight. A fault the VM or a native raised went through the handler walk with only a yes or no back, so when a `finally` replaced it and nothing caught the replacement, the fault site raised its own diagnostic and the replacement was lost; an outer `catch` already received it. `TryRaiseRuntimeGrobError` now raises E5904 itself when the walk ends with another error, and the `Call` arm does the same for a callback's error it routes on (D-458). The position is the fault's, as a replaced `throw` is reported at the first `throw` (D-458 Decision 2). A `finally` that does not throw leaves the fault its own code, and an internal error still skips every `finally` (D-459 Decision 6). No new opcode or code. Rejected: the replacement's own `throw` line, which would move a replaced `throw` too. R-99 filed and closed. Count unchanged at 122. |
 | D-463 | November 2026 | Compiler — type checker; Deferred Work Register | **A struct in a function type's parameter or return is compared by its declared name, and an array or a map there, the element of an array of functions and the value of a map of functions by their element and value types.** `FunctionTypeDescriptor` carries a `PositionIdentity` for each position, a struct's declared name, an array's element descriptor or a map's value descriptor, compared invariantly beside the kinds D-461 compares, and `ArrayTypeDescriptor` and `MapTypeDescriptor` carry a function element's or value's shape. A function type's positions resolve as a signature's do, so a struct position is a struct, not `unknown`. The shape follows an element out of the array or map through `fs[0]`, `m[k]`, `for…in`, `first`, `last`, `get`, `values` and a call's result; an array literal combines its elements' shapes, and a nested one its inner arrays', by one rule at every depth and in any order: an element of unknown type, an untracked function and an array of unknown contents give no constraint and leave no shape published, and only an empty literal takes its siblings'. `append`, `insert`, `set` and an index assignment compare the shape. A call through a function value compares an array argument's element type and a struct argument's name, as a direct call does (R-57 in part). A lambda's result keeps the value rules, its struct, array or map identity included. A store into an element or a map value ends an inferred return as an assignment does, by D-461's rule (Decision 5), where both the stored value's shape and the collection's are tracked; a value with no tracked shape is stored by its flat kind and changes nothing, and so does a store refused for its value, its `insert` index or its `set` key, or made through an undefined index or key. E0001, E0004 or E0005 as the position gives, no new code. Not done, and filed or extended: a map literal's type arguments, R-100; assignment and a map argument, R-101; a block lambda's earlier returns, R-102; a struct field's array, R-89; an aliased array of inferred lambdas, R-96; a lambda element given a widened argument, R-63. Supersedes D-461 in part. R-98 closed; R-86 narrowed, its nested literal now type-checking. Count unchanged at 122. _(R-86's ternary half closed by D-464)_ |
 | D-464 | November 2026 | Compiler — type checker; Deferred Work Register | **An assignment to an array or a map, a field's value and default, a map argument and a map return are compared by the array's element type and the map's value type, and a call's map result carries its value type.** `CollectionIdentityAssignable` is `ArrayElementAssignable` or `MapValueAssignable` by the target's kind, the binding's own rule, and every store but an assignment to an anonymous struct's field goes through it: an assignment to a binding, a parameter or a declared type's field, a field's value and default, a parameter's default, an argument to a declared function and a return. `ResolvedFieldInfo` carries a map field's value descriptor. A declared function's or a function value's map return records its value type on the call, so `use(make())` with mismatched map values is E0004 and `m := make()` carries the type onward; a declared map return is checked, as an array return is. Phase 1.5 gives an annotated global array its element type, so a function declared above it reads `xs[0]` by it. An array literal names a struct element's identity only, where an annotated scalar's annotation read as one, which closes R-86's ternary half, its nested half fixed by D-463's review round, and an `Error` element is permissive, so a literal reports once. E0001, E0004 or E0005 as the site gives, no new code. Not done, and filed or extended: an assignment to a struct field by the struct's name, R-103; an assignment to an array's or a string's property, R-104; a field read's descriptors and an anonymous struct's fields, R-89; three gaps the review met in D-463's code, R-105 to R-107; the routes a lambda's inferred return survives by, R-108, owned by R-96; from the review of PR #281, an index assignment's map key, R-109, what a store into a typed collection of functions records, R-110, and an array literal holding an inner array of `unknown` elements or a `filter` result, R-63 and R-89; a native's map result, R-111; an unannotated array binding read above it, R-112. R-101, R-86 and R-41 closed. Count unchanged at 122. |
+| D-465 | December 2026 | Compiler — type checker, bytecode emission; Deferred Work Register | **A lambda written at a site typed with a function type takes that type, and every other function value is compared invariantly.** Where a lambda literal is the value at a binding's annotation, an assignment, an argument, a struct field, a parameter default, a return or a store into a typed array or map of functions, its results are checked once against the type's return by the value rules and the lambda becomes that type; `LambdaExpr.WidensResultToFloat` has the compiler widen an `int` result in the lambda's chunk, so `k: fn(): float := () => 1` gives `1.0`. By Chris's rulings an array's element type stays invariant when lambdas give it (D-351), so `ys: (fn(): float)[] := xs` after `xs := [() => 1]` is E0001, and a lambda with no typed site has its body's return, compared invariantly as a declared function's is (D-461 Decision 1), so `k := () => 1` then `h: fn(): float := k` is E0001. `ReturnIsInferred`, `AfterAssigning` and the binding and store provenance are gone. Supersedes D-461 Decision 2 and its amendment and D-463 Decision 5. R-96 and R-108 closed, R-110 narrowed, R-113 filed for a lambda in a ternary's or switch's arm or beside another in an array literal. Count unchanged at 122. |
 
 ---
 
@@ -19228,7 +19229,7 @@ hand-off to the compiler, and the rejection of copying a rule), D-450 (the known
 
 Area: Compiler — type checker; Deferred Work Register
 Supersedes: none
-Superseded by: D-463 (in part — an array or a map in a function type's position is compared by its element or value type, and an array element and a map value carry their function shape: Decision 3 and the Decision 2 amendment's sentence on the array element)
+Superseded by: D-463 (in part — an array or a map in a function type's position is compared by its element or value type, and an array element and a map value carry their function shape: Decision 3 and the Decision 2 amendment's sentence on the array element); D-465 (in part — Decision 2 and its amendment: a lambda takes a typed site's function type where it is written, and is otherwise compared invariantly, with no inferred return)
 Refines: D-326, D-460
 
 **A bug fix with no opcode, no code, no token, no AST node and no grammar production**; the
@@ -19496,7 +19497,7 @@ ends at its region's `TryEnd`), D-458 (the callback floor, `CallbackEscapeExcept
 
 Area: Compiler — type checker; Deferred Work Register
 Supersedes: D-461 (in part — Decision 3's flat-kind comparison of an array or a map position and its shapeless array element and map value, and the Decision 2 amendment's sentence on the array element)
-Superseded by: none
+Superseded by: D-465 (in part — Decision 5: no store records provenance, since no return keeps the value rules)
 Refines: D-326, D-351, D-461
 
 **A bug fix with no opcode, no code, no token, no AST node and no grammar production**; the
@@ -20016,6 +20017,107 @@ register) and D-308 (no new code).
 
 ---
 
+### D-465 — A lambda written at a site typed with a function type takes that type, and every other function value is compared invariantly; R-96 and R-108 closed (December 2026)
+
+Area: Compiler — type checker, bytecode emission; Deferred Work Register
+Supersedes: D-461 (in part — Decision 2 and its amendment), D-463 (in part — Decision 5)
+Superseded by: none
+Refines: D-326, D-351, D-460
+
+**A bug fix with no opcode, no code, no token, no AST node and no grammar production**; the
+count stays at 122. `LambdaExpr` gains one property the checker sets, `WidensResultToFloat`, an
+annotation on an existing node as `IndexExpr.ElementType` is. Chris ruled the two forks below in
+this session, and said when filing R-108 that R-96's fix retires its routes rather than each being
+patched.
+
+**The defect.** R-96: `k: fn(): float := () => 1` type-checked and `k() / 2` stopped with an
+internal error, `GrobValue kind mismatch: expected Float, actual Int`, since the lambda returns the
+`int` it computed, measured through `grob run` at `8c838ff` (R-96's row) and pinned by the crash
+oracle's `OracleExceptionTests` since. D-461 Decision 2 kept the program accepted by comparing a
+lambda's return with the value rules, through `FunctionTypeDescriptor.ReturnIsInferred`, and its
+amendment and D-463 Decision 5 cleared that provenance when a declared function was assigned or
+stored. R-108 lists the routes the clearing missed, each a program that type-checked and then stopped
+with the same error. R-96's row holds two more: a read the checker reaches before a reassignment in a
+later function body, and two bindings sharing one array, where `ys: (fn(): float)[] := xs` after
+`xs := [() => 1]` type-checked and `ys[0]() / 2` stopped the same way. Widening cannot reach that
+alias: the lambda was compiled with no `float` in sight, and both bindings hold one array.
+
+**Decision 1 — an array's element type stays invariant when lambdas give it.** D-351 makes an
+array's element type invariant because an array is shared mutable storage, and that reason holds
+for a function element as for any other. So `ys: (fn(): float)[] := xs` and
+`ys: (fn(): int?)[] := xs` after `xs := [() => 1]` are E0001 at `xs`. Following the value rules
+instead would need a check at run time, or a copy on alias, and typed opcodes rule out the first.
+
+**Decision 2 — a lambda with no typed site has the return its body gives, compared invariantly.**
+D-461 Decision 1 is the one rule for two function types, a lambda's included: `k := () => 1` is a
+`fn(): int`, and `h: fn(): float := k` is E0001 at `k`. `ReturnIsInferred` is gone, and with it
+`ReturnStaysInferred`, `AfterAssigning`, the binding and store provenance D-461's amendment and
+D-463 Decision 5 added, and the bookkeeping that served it: the set of error indexes and the
+accepted-or-not returns of the array and map method checks. One program that ran is now refused:
+`g := () => nil` then `h: fn(): int? := g`. Annotating `g` gives the lambda its type. Keeping a
+narrower exception for `T` and `nil` to `T?`, which needs no conversion at run time, was weighed and
+rejected: it keeps a provenance flag and so a share of R-108's machinery, and the alias in Decision 1
+refuses the same conversion for an array.
+
+**Decision 3 — a lambda written at a typed site takes the site's type.** Where a lambda literal is
+the value itself, through any brackets, at a site whose function type the checker holds, its results
+are checked once against that type's return by the value rules, `int` for `float`, `T` or `nil`
+for `T?`. On a fit the lambda's descriptor becomes the site's type, so the site's own invariant
+comparison passes and the lambda is that type wherever it goes. `DescriptorAtSite` and
+`TryAdoptLambda`, in `TypeChecker.LambdaTargets.cs`, do this at each place D-461 Decision 1 lists:
+a binding and a `readonly`, an assignment to a binding or a struct field, an argument to a script
+function or a function value, a return, a parameter default and a struct field in construction, to
+which a field's default is added. They do it too at the stores D-463 added, the index store,
+`append`, `insert` and `set` into a typed array or map of functions.
+An array literal written at a typed array of functions takes the element type when every element
+then has it, through `CollectionIdentityAssignable`, and an inner literal of an array of arrays takes
+the inner type the same way. So does a literal stored as an element of an array of arrays or as an
+array value of a map, by an index store, `append`, `insert` or `set` (found by the review of
+PR #285). A lambda whose return is an array of functions has each array literal
+it returns take the element type, where the literal holds only lambdas and literals of them: a name
+in a lambda's result resolves in the lambda's own scope, which has closed when the site is checked. A lambda that returns a lambda is checked
+result by result against the returned function type, so each inner lambda takes it in turn, and a
+block lambda whose `return`s give two lambdas of different returns fits `fn(): fn(): float`, where
+their shapes do not combine (newly accepted, and run to its result). A result that does not fit
+leaves the descriptor as it was, and the site refuses with the code it already gave, E0001, E0004 or
+E0005. The parameters' types are not taken from the site: a lambda's parameters stay `Unknown`
+unless a method's shape types them (D-443), which R-47 holds.
+
+**Decision 4 — the result is widened in the lambda's own chunk.** Where the site's return is
+`float`, the checker sets `LambdaExpr.WidensResultToFloat`. The compiler sets the lambda's
+sub-compiler's `_returnsFloat` from it, the field D-460 gave a declared function, so each `return`
+widens through `VisitWidened`, and so do an expression body and a block's last value. An `int`
+widens and nothing else does; `float?` is no target, as D-460 Decision 1 says, so
+`k: fn(): float? := () => 1` is E0001 as before.
+
+**What takes no type from a site.** A lambda in a ternary's or a switch expression's arm: the arms
+are combined first (D-448 Decision 7) and the combined shape is compared invariantly, so
+`k: fn(): float := c ? () => 1 : () => 2`, which faulted at run time before, is now E0001. An array
+literal combines its elements the same way while it is visited, so `[() => 1, () => 2.5]` at a
+`(fn(): float)[]` is E0001, as it was before. Filed as R-113. A map literal of functions cannot be written (R-100), so a map's sites are its parameter's
+`set` and index store.
+
+**Tests.** `TypeCheckerFunctionTypeInvarianceTests` turns D-461's and D-463's provenance tests into
+refusals asserting code, line and column, or, where a test's point was that a refused store adds no
+second error, reads the element as `int`. It adds R-108's routes, the two aliased arrays, a lambda
+with no site for `fn(): int?`, each site's acceptance, the nested and block results and each branch of
+the per-result check. `IntToFloatWideningTests` in `Grob.Compiler.Tests` pins the lambda's chunk at
+each site, with and without the widening; its twin in `Grob.Integration.Tests` runs the binding, the
+parameter, the field, the array, the nested and the block forms to their `float` results, and the
+two refusals to exit code `2`. `OracleExceptionTests` asserts R-96's reproducer gives no finding.
+`FunctionTypeDescriptorIdentityTests` loses the four `AfterAssigning` tests with the method.
+
+**Spec edits in this commit.** `grob-language-fundamentals.md` §11 says a lambda at a typed site
+takes the site's type and that function types are otherwise compared invariantly.
+`grob-open-questions.md`: R-96 and R-108 closed, R-110 narrowed to its first case, its other two
+being provenance a store no longer records, and R-113 filed.
+
+Cites D-326 (function types), D-351 (array element identity), D-448 (combined shapes), D-460
+(widening), D-461 and D-463 (what this supersedes in part), D-443 (method shapes), D-451 and D-453
+(the oracle), D-420 (the register) and D-308 (no new code).
+
+---
+
 
 ## Post-MVP Decisions
 
@@ -20245,7 +20347,13 @@ _(Full detail in `grob-vm-architecture.md`)_
 ---
 
 _This document is the authoritative decisions record for Grob._
-_November 2026 — D-464 added, with a source change. **An assignment to an array or a map, a field's value and default,_
+_December 2026 — D-465 added, with a source change. **A lambda written at a site typed with a function type takes_
+_that type, and every other function value is compared invariantly**: `k: fn(): float := () => 1` gives `1.0`, the_
+_`int` widened in the lambda's own chunk, while `k := () => 1` then `h: fn(): float := k` is E0001, and by Chris's_
+_ruling so is `ys: (fn(): float)[] := xs` after `xs := [() => 1]`. `ReturnIsInferred` and the binding and store_
+_provenance are gone; D-461 Decision 2 and its amendment and D-463 Decision 5 superseded in part. R-96 and R-108_
+_closed, R-110 narrowed, R-113 filed. Count unchanged at 122._
+_Previous: November 2026 — D-464 added, with a source change. **An assignment to an array or a map, a field's value and default,_
 _a map argument and a map return are compared by the array's element type and the map's value type**, one check_
 _for every store but an anonymous struct's field, and a call's map result carries its value type: `xs = ["a"]` on an_
 _`int[]` is E0001, a map of_

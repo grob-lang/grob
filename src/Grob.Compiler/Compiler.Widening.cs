@@ -18,8 +18,11 @@ public sealed partial class Compiler {
     /// <summary>
     /// Whether the function being compiled declares the return type <c>float</c>, so each
     /// <c>return</c> widens an <c>int</c> value. Set by the sub-compiler of a declared
-    /// <c>fn</c>. A lambda declares no return type, and its sub-compiler leaves it
-    /// <see langword="false"/>: the enclosing function's return type is not its own.
+    /// <c>fn</c>. A lambda declares no return type, so its sub-compiler takes it from
+    /// <see cref="Ast.Expressions.LambdaExpr.WidensResultToFloat"/>, which the checker sets
+    /// where the lambda is written at a site typed to return <c>float</c> (D-465), and widens
+    /// its expression body and a block's last value as well. The enclosing function's
+    /// return type is never a lambda's own.
     /// </summary>
     private bool _returnsFloat;
 

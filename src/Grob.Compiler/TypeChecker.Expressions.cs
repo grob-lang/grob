@@ -831,7 +831,8 @@ public sealed partial class TypeChecker {
     private bool IsFunctionValueArgumentCompatible(
             GrobType argType, Expression argExpr, FunctionTypeDescriptor descriptor, int index) {
         GrobType paramType = descriptor.ParameterTypes[index];
-        if (!TypesAreAssignable(argType, paramType, InitialiserDescriptor(argExpr), descriptor.ParameterDescriptorAt(index))) {
+        FunctionTypeDescriptor? paramShape = descriptor.ParameterDescriptorAt(index);
+        if (!TypesAreAssignable(argType, paramType, DescriptorAtSite(argExpr, paramShape), paramShape)) {
             return false;
         }
         PositionIdentity? identity = descriptor.ParameterIdentityAt(index);
@@ -1256,12 +1257,11 @@ public sealed partial class TypeChecker {
     /// argument's struct name via <see cref="IsStructNominalMismatch"/>, and a nested-
     /// array element (int[][]) checks descriptor identity via
     /// <see cref="ArrayElementAssignable"/>, mirroring the typed-function-argument checks.
-    /// Returns whether the argument is accepted.
     /// </summary>
-    private bool CheckArrayElementArgument(
+    private void CheckArrayElementArgument(
             MemberAccessExpr memberAccess, GrobType argType, Expression argExpr, ArrayTypeDescriptor? descriptor) {
         if (descriptor is null || argType == GrobType.Error || argType == GrobType.Unknown) {
-            return true;
+            return;
         }
         // A function element takes only a function of the shape the array records, where
         // both shapes are tracked (D-463).
@@ -1270,7 +1270,7 @@ public sealed partial class TypeChecker {
         // distinguish int[][] from string[][], so int[][].contains(string[]) must be
         // rejected — mirroring the typed-function array-argument check (CheckArgument).
         if (compatible && descriptor.ElementKind is GrobType.Array or GrobType.NullableArray &&
-                !ArrayElementAssignable(ArrayDescriptorOf(argExpr), descriptor.ElementArrayDescriptor)) {
+                !ArrayElementAssignableAtSite(argExpr, descriptor.ElementArrayDescriptor)) {
             compatible = false;
         }
         // Struct nominal identity (D-303): the flat GrobType.Struct tag does not distinguish
@@ -1286,23 +1286,6 @@ public sealed partial class TypeChecker {
                 $"Argument to '{memberAccess.Member}' has type '{argDisplay}', which is not assignable to element type '{elementDisplay}'.",
                 argExpr.Range);
         }
-        return compatible;
-    }
-
-    /// <summary>
-    /// Checks the value <c>append</c> or <c>insert</c> stores, as
-    /// <see cref="CheckArrayElementArgument"/> does, and records an accepted store's effect
-    /// on the array's function shape (D-463). <paramref name="indexAccepted"/> is whether
-    /// <c>insert</c>'s index was accepted: a store refused for its index is refused all the
-    /// same and records nothing, though its value is still checked.
-    /// </summary>
-    private void StoreArrayElementArgument(
-            MemberAccessExpr memberAccess, GrobType argType, Expression argExpr, ArrayTypeDescriptor? descriptor,
-            bool indexAccepted = true) {
-        // The value is checked first, so a refused index does not skip its diagnostic.
-        if (CheckArrayElementArgument(memberAccess, argType, argExpr, descriptor) && indexAccepted) {
-            RecordStoredFunctionProvenance(memberAccess.Target, argExpr);
-        }
     }
 
     /// <summary>
@@ -1310,19 +1293,14 @@ public sealed partial class TypeChecker {
     /// parameter, Sprint 9 Increment C0a-2, D-373) is <c>int</c> — E0004 if not. Unlike
     /// <see cref="CheckArrayElementArgument"/>, this is never descriptor-dependent: an
     /// <c>index: int</c> parameter's type is always statically known regardless of the
-    /// receiver's element type. Returns whether the argument is accepted, so <c>insert</c>
-    /// records only an accepted store (D-463): an argument that is itself an error, already
-    /// reported where it was written, is not accepted but adds no second diagnostic.
+    /// receiver's element type. An argument that is itself an error, already reported where
+    /// it was written, adds no second diagnostic.
     /// </summary>
-    private bool CheckArrayIntArgument(MemberAccessExpr memberAccess, GrobType argType, Expression argExpr, string parameterLabel) {
-        if (argType == GrobType.Error) return false;
-        if (argType == GrobType.Unknown || argType == GrobType.Int) {
-            return true;
-        }
+    private void CheckArrayIntArgument(MemberAccessExpr memberAccess, GrobType argType, Expression argExpr, string parameterLabel) {
+        if (argType is GrobType.Error or GrobType.Unknown or GrobType.Int) return;
         EmitError(ErrorCatalog.E0004,
             $"Argument '{parameterLabel}' to '{memberAccess.Member}' has type '{TypeName(argType)}', which is not assignable to parameter of type 'int'.",
             argExpr.Range);
-        return false;
     }
 
     /// <summary>
@@ -1354,14 +1332,14 @@ public sealed partial class TypeChecker {
         switch (memberAccess.Member) {
             case "append":
                 if (MemberArgCountMatches(node, memberAccess, argTypes.Length, 1)) {
-                    StoreArrayElementArgument(memberAccess, argTypes[0], node.Arguments[0].Value, descriptor);
+                    CheckArrayElementArgument(memberAccess, argTypes[0], node.Arguments[0].Value, descriptor);
                     RecordWideningAt(node, 0, argTypes[0], descriptor?.ElementKind);
                 }
                 break;
             case "insert":
                 if (MemberArgCountMatches(node, memberAccess, argTypes.Length, 2)) {
-                    bool indexAccepted = CheckArrayIntArgument(memberAccess, argTypes[0], node.Arguments[0].Value, "index");
-                    StoreArrayElementArgument(memberAccess, argTypes[1], node.Arguments[1].Value, descriptor, indexAccepted);
+                    CheckArrayIntArgument(memberAccess, argTypes[0], node.Arguments[0].Value, "index");
+                    CheckArrayElementArgument(memberAccess, argTypes[1], node.Arguments[1].Value, descriptor);
                     RecordWideningAt(node, 1, argTypes[1], descriptor?.ElementKind);
                 }
                 break;
@@ -1456,11 +1434,8 @@ public sealed partial class TypeChecker {
         switch (memberAccess.Member) {
             case "set":
                 if (MemberArgCountMatches(node, memberAccess, argTypes.Length, 2)) {
-                    bool keyAccepted = CheckMapKeyArgument(memberAccess, argTypes[0], node.Arguments[0].Value);
-                    // A store refused for its key records nothing, but its value is still checked.
-                    if (CheckMapValueArgument(memberAccess, argTypes[1], node.Arguments[1].Value, descriptor) && keyAccepted) {
-                        RecordStoredFunctionProvenance(memberAccess.Target, node.Arguments[1].Value);
-                    }
+                    CheckMapKeyArgument(memberAccess, argTypes[0], node.Arguments[0].Value);
+                    CheckMapValueArgument(memberAccess, argTypes[1], node.Arguments[1].Value, descriptor);
                     RecordWideningAt(node, 1, argTypes[1], descriptor?.ValueKind);
                 }
                 break;
@@ -1483,20 +1458,13 @@ public sealed partial class TypeChecker {
     /// never a new code; permissive on <see cref="GrobType.Unknown"/>/<see cref="GrobType.Error"/>,
     /// mirroring <see cref="CheckArrayElementArgument"/>'s identical latitude. This is a
     /// call-site argument check, unrelated to <see cref="ResolveMapValueDescriptor"/>'s
-    /// separate, deliberate non-validation of a type annotation's <c>K</c> argument. Returns
-    /// whether the key is accepted, so <c>set</c> records only an accepted store (D-463): a
-    /// key that is itself an error, already reported, is not accepted but adds no second
-    /// diagnostic.
+    /// separate, deliberate non-validation of a type annotation's <c>K</c> argument.
     /// </summary>
-    private bool CheckMapKeyArgument(MemberAccessExpr memberAccess, GrobType argType, Expression argExpr) {
-        if (argType == GrobType.Error) return false;
-        if (argType is GrobType.Unknown or GrobType.String) {
-            return true;
-        }
+    private void CheckMapKeyArgument(MemberAccessExpr memberAccess, GrobType argType, Expression argExpr) {
+        if (argType is GrobType.Error or GrobType.Unknown or GrobType.String) return;
         EmitError(ErrorCatalog.E0004,
             $"Argument to '{memberAccess.Member}' has type '{TypeName(argType)}', which is not assignable to key type 'string'.",
             argExpr.Range);
-        return false;
     }
 
     /// <summary>
@@ -1507,20 +1475,18 @@ public sealed partial class TypeChecker {
     /// <see cref="CheckMapEntryValue"/> (D-376) calls — so the map-literal and
     /// <c>set</c> value checks can never diverge in what they accept; only the
     /// diagnostic wording differs. A mismatch is <see cref="ErrorCatalog.E0004"/>,
-    /// never a new code; no descriptor available stays permissive (no check runs). Returns
-    /// whether the value is accepted, so <c>set</c> records the store (D-463).
+    /// never a new code; no descriptor available stays permissive (no check runs).
     /// </summary>
-    private bool CheckMapValueArgument(
+    private void CheckMapValueArgument(
             MemberAccessExpr memberAccess, GrobType argType, Expression argExpr, MapTypeDescriptor? descriptor) {
         if (descriptor is null || IsMapValueCompatible(argType, argExpr, descriptor)) {
-            return true;
+            return;
         }
         string argDisplay = GetStructTypeName(argExpr) ?? TypeName(argType);
         string valueDisplay = descriptor.ValueNamedTypeName ?? TypeName(descriptor.ValueKind);
         EmitError(ErrorCatalog.E0004,
             $"Argument to '{memberAccess.Member}' has type '{argDisplay}', which is not assignable to the map's value type '{valueDisplay}'.",
             argExpr.Range);
-        return false;
     }
 
     /// <summary>
@@ -1547,7 +1513,7 @@ public sealed partial class TypeChecker {
         // shapes are tracked (D-463).
         bool compatible = IsAssignableToElementShape(argType, valueExpr, descriptor.ValueKind, descriptor.ValueFunctionDescriptor);
         if (compatible && descriptor.ValueKind is GrobType.Array or GrobType.NullableArray &&
-                !ArrayElementAssignable(ArrayDescriptorOf(valueExpr), descriptor.ValueArrayDescriptor)) {
+                !ArrayElementAssignableAtSite(valueExpr, descriptor.ValueArrayDescriptor)) {
             compatible = false;
         }
         if (compatible && IsStructNominalMismatch(descriptor.ValueKind, descriptor.ValueNamedTypeName, valueExpr)) {
@@ -1966,7 +1932,7 @@ public sealed partial class TypeChecker {
         bool isFunctionParam = paramType == GrobType.Function || paramType == GrobType.NullableFunction;
         bool compatible;
         if (isFunctionParam) {
-            FunctionTypeDescriptor? argDesc = argExpr is not null ? InitialiserDescriptor(argExpr) : null;
+            FunctionTypeDescriptor? argDesc = argExpr is not null ? DescriptorAtSite(argExpr, paramDesc) : null;
             compatible = TypesAreAssignable(argType, paramType, argDesc, paramDesc);
         } else {
             compatible = TypesAreAssignable(argType, paramType);
@@ -3140,7 +3106,7 @@ public sealed partial class TypeChecker {
     /// </remarks>
     public override GrobType VisitIndex(IndexExpr node) {
         Visit(node.Target);
-        if (Visit(node.Index) == GrobType.Error) _erroneousIndexes.Add(node);
+        Visit(node.Index);
 
         ArrayTypeDescriptor? arrayDescriptor = ArrayDescriptorOf(node.Target);
         if (arrayDescriptor is not null) {
@@ -3854,11 +3820,12 @@ public sealed partial class TypeChecker {
         // Build and store the structural descriptor for this lambda (D-326); arity is exact.
         // Read while the parameters are still in scope, so a returned lambda or function
         // value resolves its own shape.
-        (GrobType resultType, FunctionTypeDescriptor? resultDescriptor) = LambdaResult(node.Body, bodyType, returns);
+        (GrobType resultType, FunctionTypeDescriptor? resultDescriptor, List<LambdaReturn> results) =
+            LambdaResult(node.Body, bodyType, returns);
         _lambdaDescriptors[node] = new FunctionTypeDescriptor(lambdaParamTypes, resultType, [], resultDescriptor) {
-            ReturnIsInferred = true,
             ReturnIdentity = LambdaResultIdentity(node.Body, bodyType, returns),
         };
+        _lambdaResults[node] = results;
 
         _lambdaReturns.Pop();
         _controlFrameFloors.Pop();
@@ -3878,17 +3845,23 @@ public sealed partial class TypeChecker {
     /// Decision 7). A block that can end without a value contributes <c>nil</c>. A block
     /// whose last statement always leaves without being a <c>return</c>, an <c>if</c> and
     /// <c>else</c> that both return, has no final value of its own, so its result is the
-    /// kind every <c>return</c> agrees on (<see cref="AgreedReturnKind"/>, D-463).
+    /// kind every <c>return</c> agrees on (<see cref="AgreedReturnKind"/>, D-463). The
+    /// results themselves are returned too, each with the expression that gives it, so a
+    /// site typed with a function type can take the lambda as that type
+    /// (<see cref="TryAdoptLambda"/>, D-465).
     /// </summary>
-    private (GrobType Type, FunctionTypeDescriptor? Descriptor) LambdaResult(
+    private (GrobType Type, FunctionTypeDescriptor? Descriptor, List<LambdaReturn> Results) LambdaResult(
             LambdaBody body, GrobType bodyType, List<LambdaReturn> returned) {
         if (body is LambdaExpressionBody exprBody) {
-            return (bodyType, ExpressionDescriptor(exprBody.Expression));
+            FunctionTypeDescriptor? descriptor = ExpressionDescriptor(exprBody.Expression);
+            return (bodyType, descriptor,
+                [new LambdaReturn(bodyType, descriptor, ResultIdentity(exprBody.Expression, bodyType), exprBody.Expression)]);
         }
         var results = new List<LambdaReturn>(returned);
         switch (body) {
             case LambdaBlockBody { Block.Statements: [.., ExpressionStmt last] }:
-                results.Add(new LambdaReturn(bodyType, ExpressionDescriptor(last.Expression)));
+                results.Add(new LambdaReturn(
+                    bodyType, ExpressionDescriptor(last.Expression), ResultIdentity(last.Expression, bodyType), last.Expression));
                 break;
             case LambdaBlockBody { Block.Statements: [.., AstNode last] } when AlwaysLeaves(last):
                 if (last is not ReturnStmt) bodyType = AgreedReturnKind(returned) ?? bodyType;
@@ -3897,7 +3870,8 @@ public sealed partial class TypeChecker {
                 results.Add(new LambdaReturn(GrobType.Nil, null));
                 break;
         }
-        return CombineFunctionResults(results) ?? (bodyType, null);
+        (GrobType type, FunctionTypeDescriptor? combined) = CombineFunctionResults(results) ?? (bodyType, null);
+        return (type, combined, results);
     }
 
     /// <summary>

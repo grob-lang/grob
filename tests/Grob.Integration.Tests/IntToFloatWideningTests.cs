@@ -354,6 +354,76 @@ public sealed class IntToFloatWideningTests {
             """, "two");
 
     // -----------------------------------------------------------------------
+    // A lambda's result at a site typed fn(...): float (R-96, D-465)
+    // -----------------------------------------------------------------------
+
+    [Fact]
+    public void Lambda_IntResultBoundToAFloatReturn_RunsAsFloat() =>
+        AssertRuns("""
+            k: fn(): float := () => 1
+            print(k() / 2)
+            """, "0.5");
+
+    [Fact]
+    public void Lambda_IntResultPassedForAFloatReturnParameter_RunsAsFloat() =>
+        AssertRuns("""
+            fn half(f: fn(): float): float {
+                return f() / 2
+            }
+            print(half(() => 1))
+            """, "0.5");
+
+    [Fact]
+    public void Lambda_IntResultStoredInAFloatReturnField_RunsAsFloat() =>
+        AssertRuns("""
+            type H {
+                f: fn(): float
+            }
+            s := H { f: () => 1 }
+            print(s.f() / 2)
+            s.f = () => {
+                return 3
+            }
+            print(s.f() / 2)
+            """, "0.5", "1.5");
+
+    [Fact]
+    public void Lambda_IntResultInAFloatReturnArrayAndNested_RunsAsFloat() =>
+        AssertRuns("""
+            xs: (fn(): float)[] := [() => 1]
+            xs.append(() => 3)
+            print(xs[0]() / 2)
+            print(xs[1]() / 2)
+            fn mk(): fn(): fn(): float {
+                return () => () => 5
+            }
+            print(mk()()() / 2)
+            first := true
+            pick: fn(): fn(): float := () => {
+                if (first) {
+                    return () => 1
+                }
+                return () => 2.5
+            }
+            print(pick()() / 2)
+            rows: (fn(): float)[][] := [[() => 7]]
+            print(rows[0][0]() / 2)
+            make: fn(): (fn(): float)[] := () => [() => 9]
+            print(make()[0]() / 2)
+            """, "0.5", "1.5", "2.5", "0.5", "3.5", "4.5");
+
+    [Theory]
+    [InlineData("k := () => 1\nh: fn(): float := k\nprint(h() / 2)\n")]
+    [InlineData("xs := [() => 1]\nys: (fn(): float)[] := xs\nprint(ys[0]() / 2)\n")]
+    public void Lambda_ContextFreeIntResultGivenAFloatReturn_IsRefusedBeforeItRuns(string source) {
+        (string stdout, string stderr, int exitCode) = RunSource(source);
+
+        Assert.Equal(2, exitCode);
+        Assert.Equal(string.Empty, stdout);
+        Assert.StartsWith("error[E0001]", stderr, StringComparison.Ordinal);
+    }
+
+    // -----------------------------------------------------------------------
     // Nothing that already worked changes
     // -----------------------------------------------------------------------
 

@@ -219,7 +219,9 @@ public sealed partial class Compiler {
         int line = node.Range.Start.Line;
         // Pass `this` as the enclosing compiler so ResolveUpvalue can find
         // locals of the current function (category 4, D-296 / D-115).
-        var sub = new Compiler(_constValues, enclosing: this);
+        // A lambda written where a function type returning float is expected widens an int
+        // result in its own chunk, through the path a declared function's returns take (D-465).
+        var sub = new Compiler(_constValues, enclosing: this) { _returnsFloat = node.WidensResultToFloat };
 
         // Lambda parameters occupy the first local slots (slot 0, 1, …).
         sub._localScopes.Push([]);
@@ -243,7 +245,7 @@ public sealed partial class Compiler {
                     // Fall through to safety-net Nil+Return.
                 } else {
                     // Non-void expression body: value stays on stack → Return.
-                    sub.Visit(exprBody.Expression);
+                    sub.VisitWidened(exprBody.Expression, sub._returnsFloat);
                     sub._chunk.WriteOpCode(OpCode.Return, line);
                 }
                 break;
@@ -320,7 +322,7 @@ public sealed partial class Compiler {
             } else {
                 // Non-void expression: skip VisitExpressionStmt (which would emit Pop)
                 // and visit the inner expression directly so the value stays on the stack.
-                sub.Visit(exprStmt.Expression);
+                sub.VisitWidened(exprStmt.Expression, sub._returnsFloat);
                 sub._chunk.WriteOpCode(OpCode.Return, stmtLine);
             }
         } else {
