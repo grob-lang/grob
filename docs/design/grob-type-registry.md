@@ -174,7 +174,7 @@ A `string` has no indexer: `s[0]` is E0018 (D-473). Read a character by position
 | `remove(index: int)`                                       | method   | `→ void`  | Removes element at index. Throws `IndexError` if out of range. Mutates in place.                     |
 | `clear()`                                                  | method   | `→ void`  | Removes all elements. Mutates in place. Binding must not be `const` or `readonly`.                   |
 | `[index: int]`                                             | indexer  | `→ T`     | Zero-based. Throws `IndexError` if out of range.                                                      |
-| `[index: int] = value`                                     | indexer  | `→ void`  | Zero-based. Throws `IndexError` if out of range. Mutates in place.                                    |
+| `[index: int] = value`                                     | indexer  | `→ void`  | Zero-based. Throws `IndexError` if out of range. Mutates in place; through a `readonly` binding, E0204. |
 
 **Indexer rules (D-473):** the index must be an `int`: another type is E0001 and an `int?` is
 E0104. Only an array or a map can be indexed; any other receiver is E0018, and a nullable array

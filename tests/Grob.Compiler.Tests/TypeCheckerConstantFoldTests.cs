@@ -99,6 +99,10 @@ public sealed class TypeCheckerConstantFoldTests {
         AssertFoldFault(TypeCheckSource("const x := 2 + (1 / 0)\n"), "integer division by zero", line: 1, column: 17);
 
     [Fact]
+    public void Fault_UnderUnaryOperator_IsReportedAtTheInnerOperation() =>
+        AssertFoldFault(TypeCheckSource("const x := -(1 / 0)\n"), "integer division by zero", line: 1, column: 14);
+
+    [Fact]
     public void Fault_ThroughReferencedConst_IsE0207() =>
         AssertFoldFault(TypeCheckSource("const z := 0\nconst x := 10 / z\n"), "integer division by zero", line: 2, column: 12);
 
@@ -142,6 +146,42 @@ public sealed class TypeCheckerConstantFoldTests {
     public void Fold_WithoutFault_HasNoError(string source) {
         DiagnosticBag bag = TypeCheckSource(source);
         Assert.False(bag.HasErrors, FormatDiagnostics(bag));
+    }
+
+    // A constant whose operands carry a type error does not fold, and reports the type error
+    // alone: the folder leaves an operand pair it cannot evaluate unresolved, never a fault.
+    [Theory]
+    [InlineData("const x := \"a\" - 1\n", "E0002")]
+    [InlineData("const x := \"a\" * \"b\"\n", "E0002")]
+    [InlineData("const x := \"a\" / 2\n", "E0002")]
+    [InlineData("const x := \"a\" % \"b\"\n", "E0002")]
+    [InlineData("const x := true < false\n", "E0002")]
+    [InlineData("const x := 1 && true\n", "E0002")]
+    [InlineData("const x := true || 1\n", "E0002")]
+    [InlineData("const x := -\"a\"\n", "E0002")]
+    [InlineData("const x := !1\n", "E0002")]
+    [InlineData("const x := -true + 1\n", "E0002")]
+    public void TypeErrorInConstant_IsTheOnlyDiagnostic(string source, string code) {
+        DiagnosticBag bag = TypeCheckSource(source);
+        Diagnostic d = Assert.Single(bag.Errors);
+        Assert.Equal(code, d.Code);
+        Assert.Equal(1, d.Range.Start.Line);
+    }
+
+    // Two causes, two diagnostics: the inner division faults, and the outer `+` mixes kinds.
+    [Fact]
+    public void FaultBesideTypeError_ReportsBoth() {
+        DiagnosticBag bag = TypeCheckSource("const x := (1 / 0) + \"a\"\n");
+        Assert.Equal(["E0002", "E0207"], bag.Errors.Select(d => d.Code));
+        Assert.Equal([12, 13], bag.Errors.Select(d => d.Range.Start.Column));
+    }
+
+    [Fact]
+    public void ParseErrorInConstant_IsNotAlsoE0207() {
+        DiagnosticBag bag = TypeCheckSource("const x := 1 / \n");
+        Assert.NotEmpty(bag.Errors);
+        Assert.Equal("E2001", bag.Errors.First().Code);
+        Assert.DoesNotContain(bag.Errors, d => d.Code == "E0207");
     }
 
     [Fact]
