@@ -79,6 +79,36 @@ public sealed class OracleOutcomeTests {
         Assert.Empty(result.Findings);
     }
 
+    // R-68, R-75 and R-93 (D-473): a constant whose fold faults was an internal-error finding
+    // at the Compile phase, and an index the VM cannot perform one at the Run phase; each is
+    // now a compile-time diagnostic.
+    [Theory]
+    [InlineData("const x := 1 / 0\nprint(x)\n")]
+    [InlineData("const x := 1 % 0\nprint(x)\n")]
+    [InlineData("const m := -9223372036854775807 - 1\nconst x := m / -1\nprint(x)\n")]
+    [InlineData("one := 1\nprint(one[0])\n")]
+    [InlineData("g := guid.newV4()\nprint(g[0])\n")]
+    [InlineData("one := 1\none[0] += one\n")]
+    [InlineData("print(\"abc\"[0])\n")]
+    [InlineData("names := [\"a\", \"b\"]\nprint(names[names])\n")]
+    [InlineData("names := [\"a\", \"b\"]\nprint(names[\"x\"])\n")]
+    [InlineData("names := [\"a\", \"b\"]\nprint(names[1.5])\n")]
+    public void Run_ConstantFoldFaultOrIndexTheVmCannotPerform_IsDiagnosticsNotAFinding(string source) {
+        OracleResult result = Run(source);
+
+        Assert.Equal(OutcomeKind.Diagnostics, result.Outcome);
+        Assert.Empty(result.Findings);
+    }
+
+    // D-473: a constant mixing int and float stopped the compiler's folding; it now folds.
+    [Fact]
+    public void Run_MixedNumericConstant_IsClean() {
+        OracleResult result = Run("const x := 1 + 2.5\nprint(x)\n");
+
+        Assert.Equal(OutcomeKind.Clean, result.Outcome);
+        Assert.Empty(result.Findings);
+    }
+
     [Fact]
     public void Run_EndlessLoop_IsBoundedNotAFinding() {
         OracleResult result = Run("while (true) {\n}\n");
