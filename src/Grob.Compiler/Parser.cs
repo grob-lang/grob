@@ -1853,7 +1853,7 @@ public sealed class Parser {
     /// is no dedicated plain-string token kind, even for a literal with no interpolation
     /// at all), so this parses it via <see cref="ParseInterpolatedString"/> and then
     /// requires every part to be plain text — mirroring the constant-folding check
-    /// <c>EvalConstantExpr</c> (<c>Compiler.cs</c>) already uses to recognise a
+    /// <see cref="ConstantFolder.Fold"/> already uses to recognise a
     /// non-interpolated double-quoted string. Anything else — an identifier, a raw
     /// string, or a genuinely interpolated string — is E2001.
     /// </summary>
