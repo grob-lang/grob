@@ -1,6 +1,7 @@
 # Grob — Learning Path
 
-> **Authority: D-474.** This document specifies the teaching material that lives
+> **Authority: D-474, and D-475 for when lessons are written and checked.** This
+> document specifies the teaching material that lives
 > under `docs/learn/`: a quick start and a learning path for people, an agent track
 > for agents and the rules that keep all three true to the compiler. Where this
 > document and the decisions log disagree, the log wins.
@@ -17,7 +18,7 @@
 6. [The Path](#6-the-path)
 7. [The Agent Track](#7-the-agent-track)
 8. [The Lesson Template](#8-the-lesson-template)
-9. [The Gate](#9-the-gate)
+9. [The Gate and the Release Sweep](#9-the-gate-and-the-release-sweep)
 10. [What This Is Not](#10-what-this-is-not)
 
 -----
@@ -28,10 +29,11 @@ The wiki is the specification. It describes the whole v1 surface, built or not, 
 it is read by someone looking a thing up. Nothing in the repository teaches Grob to
 someone who has never written it. `docs/learn/` is that material.
 
-It is written alongside the build, not after it. A lesson exists for every part of
-the language that runs today, and a placeholder holds the place of every part that
-does not, so the path has its final shape from the start and fills in as each sprint
-lands.
+It is written at each release, never with a change (D-475). At each sprint close a
+release sweep writes a lesson for every part of the language that has come to run
+since the last release, and a placeholder holds the place of every part that does
+not, so the path has its final shape from the start and fills in release by release.
+Development never waits for a lesson.
 
 Both audiences are first-class (D-441). A person learns in order, by doing. An agent
 does not learn in order: it needs a dense reference, the idioms that differ from the
@@ -71,6 +73,11 @@ R-122 extends the gate there. A written lesson carries no excused block and no
 `blocked-by` block: everything it shows compiles and runs. A lesson that teaches code
 the compiler rejects is worse than no lesson.
 
+The rule is held at each release (D-475). On a pull request the lesson check reports
+what it finds and never fails, so a change to the language is never held for a lesson;
+a release publishes nothing while the check finds anything. Between releases a lesson
+can fall behind the compiler by one release at most, and the next sweep repairs it.
+
 Until R-122 lands, no `grob` block is committed under `docs/learn/`.
 
 ### 3.2 Placeholders
@@ -104,11 +111,11 @@ passes it until both land. Keeping each such block to its own feature is a revie
 rule. The *Imports and plugins* placeholder, blocked by its row, therefore shows
 `import` lines alone, not calls into a plugin namespace, which would be excused.
 
-**A placeholder cannot outlive its feature.** The gate fails a placeholder page that
-has blocks but none excused or blocked: what it waits for has landed, so the lesson is
-due. It also fails a placeholder page with no block, which would otherwise escape that
-check. The change that writes the lesson removes `status: placeholder` and closes the
-row.
+**A placeholder cannot outlive its feature by more than one release.** The lesson
+check fails a placeholder page that has blocks but none excused or blocked: what it
+waits for has landed, so the lesson is due at the next release sweep. It also fails a
+placeholder page with no block, which would otherwise escape that check. The sweep
+that writes the lesson removes `status: placeholder` and closes the row.
 
 **The one exception** is a lesson whose subject is not Grob source: the tooling
 lesson, `path/15-tooling.md`, teaches `grob check`, `grob fmt` and `grob new`, which a
@@ -182,8 +189,9 @@ One page, about ten minutes. Built from what runs today:
 6. **What next**: the path, the agent track and a short list of what is coming, each
    item linking its placeholder page.
 
-The quick start's script is rewritten once `fs` lands. A quick start that shows file
-work is a better pitch, and R-115's completion criterion includes that rewrite.
+The quick start's script is rewritten in the release sweep after `fs` lands. A quick
+start that shows file work is a better pitch, and R-115's completion criterion
+includes that rewrite.
 
 -----
 
@@ -206,15 +214,17 @@ lesson is checked by a run when it is drafted, not by this table.
 | 9 | The standard library so far | `strings`, `math`, `date`, `regex`, `path`, `env`, `log`, `guid`, `formatAs`, `input` | To write (R-123) |
 | 10 | Files | `fs`, `File` | Placeholder (R-115) |
 | 11 | Running processes | `process`, `ProcessResult` | Placeholder (R-116) |
-| 12 | JSON and CSV | `json`, `csv`, `mapAs<T>` | Placeholder (R-117) |
+| 12 | JSON and CSV | `json`, `csv`; `mapAs<T>` after the 9D increment (R-125) | Placeholder (R-117) |
 | 13 | Script parameters | `param`, decorators, `.grobparams` | Placeholder (R-118) |
 | 14 | Imports and plugins | `import`, first-party plugins | Placeholder (R-119) |
 | 15 | Tooling | `grob check`, `grob fmt`, `grob new` | Placeholder (R-120) |
-| 16 | Final project: a file organiser | The v1 real-program target (`grob-v1-requirements.md` §1) | Placeholder (R-121) |
+| 16 | Final project: a file organiser | The v1 real-program target (`grob-v1-requirements.md` §1), which needs `fs` and `param` | Placeholder (R-121) |
 
-Lessons 1 to 9 are written in batches, one PR each. Each batch is drafted, then
-worked through by Chris against a release binary as its first learner; where the
-lesson does not carry him through an exercise, it is edited.
+Lessons 1 to 9 are written in the first release sweep, at 9C's close (R-123), in
+batches of one pull request each. Each batch is drafted, then worked through by Chris
+against the release candidate as its first learner; where the lesson does not carry
+him through an exercise, it is edited. Each later lesson is written the same way, in
+the sweep after its feature lands.
 
 -----
 
@@ -271,13 +281,37 @@ Solutions sit on the lesson page so the gate covers them with no new machinery.
 
 -----
 
-## 9. The Gate
+## 9. The Gate and the Release Sweep
+
+### 9.1 The release sweep
+
+Lessons are written, fixed and tested in a release sweep, the last step before a
+release is cut, at each sprint close beside the QA cold-read (D-475). In order:
+
+1. **Report.** Run the lesson check. It lists lesson code that no longer runs and the
+   placeholders whose feature has landed.
+2. **Write and fix.** Write the lessons that are due and fix the code that broke, the
+   agent track with them, in one sweep pull request or a few.
+3. **Release candidate.** Cut a pre-release binary from that commit.
+4. **Learner pass.** Chris works the new and changed lessons through against the
+   candidate as their first learner; a lesson that does not carry him through an
+   exercise is edited.
+5. **Release.** Tag the release. `release.yml` runs the lesson check and publishes
+   nothing while it finds anything.
+
+The written procedure, with the version scheme for a release and a candidate, is
+R-124's.
+
+### 9.2 The check
 
 R-122 is the increment that makes these rules enforceable:
 
 - the public-samples gate reads every Markdown file under `docs/learn/`;
-- `docs/learn/**` joins the `docs` tier in `tooling/change-tiers.json` (D-466), so a
-  lesson edit runs the build and tests;
+- the check runs in two modes: on a pull request it reports what it finds and never
+  fails; `release.yml` runs it before publishing and publishes nothing while it finds
+  anything (D-475);
+- `docs/learn/**` joins the `docs` tier in `tooling/change-tiers.json` (D-466), so the
+  check runs on every pull request, a sweep's own among them;
 - a guard fails a placeholder page that has blocks but none excused or blocked; a
   placeholder page with no block, save the tooling lesson, the one entry in the
   guard's closed list; a placeholder page with no `waits-for`, or one naming a row
