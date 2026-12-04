@@ -54,7 +54,7 @@ internal sealed class ConstantFolder(Func<ConstDecl, GrobValue?> resolveConst) {
 
     private ConstantFoldResult FoldBinary(BinaryExpr b) {
         ConstantFoldResult left = Fold(b.Left);
-        if (left.Value is not { } l) return left;
+        if (left.Value is not { } l) return UnfoldedLeft(b, left);
         // `&&` and `||` short-circuit at run time: an operand the left side decides is never
         // evaluated, so it is not folded and a fault in it is no fault.
         if (DecidesShortCircuit(b.Operator, l)) return left;
@@ -87,6 +87,21 @@ internal sealed class ConstantFolder(Func<ConstDecl, GrobValue?> resolveConst) {
             UnaryOperator.Not when v.IsBool => ConstantFoldResult.Of(GrobValue.FromBool(!v.AsBool())),
             _ => ConstantFoldResult.Unresolved,
         };
+    }
+
+    /// <summary>
+    /// The result when the left operand did not fold. Its fault stands. When it is only
+    /// unresolved, such as a reader of a constant whose own fold faulted, an operator that
+    /// evaluates both operands still runs the right one, so a fault there is a cause of its
+    /// own and is reported. Whether <c>&amp;&amp;</c> or <c>||</c> would run its right
+    /// operand is unknown, so that one is not folded.
+    /// </summary>
+    private ConstantFoldResult UnfoldedLeft(BinaryExpr b, ConstantFoldResult left) {
+        if (left.Fault != ConstantFoldFault.None || b.Operator is BinaryOperator.And or BinaryOperator.Or) {
+            return left;
+        }
+        ConstantFoldResult right = Fold(b.Right);
+        return right.Fault != ConstantFoldFault.None ? right : left;
     }
 
     /// <summary>Whether <paramref name="left"/> alone decides the result: <c>false &amp;&amp;</c> or <c>true ||</c>.</summary>

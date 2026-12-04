@@ -539,15 +539,16 @@ public sealed partial class TypeChecker {
         // D-289: enforce that the RHS is a compile-time constant expression.
         // Catching this here produces a proper diagnostic instead of a
         // GrobInternalException from the compiler's constant folder.
-        if (!IsConstantExpr(node.Value)) {
+        bool constantForm = IsConstantExpr(node.Value);
+        if (!constantForm) {
             EmitError(ErrorCatalog.E0205,
                 $"The right-hand side of 'const {node.Name}' is not a compile-time constant expression (D-289). "
               + "Change the binding to 'readonly' if a runtime value is needed.",
                 node.Value.Range);
-        } else {
-            FoldConstDecl(node);
         }
+        int diagnosticsBeforeBinding = _diagnostics.Count;
         GrobType symbolType = ResolveBinding(node.AnnotatedType, initType, node.Value.Range);
+        if (constantForm) FoldConstDecl(node, accepted: _diagnostics.Count == diagnosticsBeforeBinding);
         // const has no pass-1 provisional entry, so FinalizeTopLevelBinding both detects
         // collisions with prior real entries and registers the symbol as real (D-324).
         FinalizeTopLevelBinding(node.Name, symbolType, node.Range.Start, node, node.Range);
@@ -557,16 +558,17 @@ public sealed partial class TypeChecker {
     /// <summary>
     /// Folds a <c>const</c> of constant form with the folder the compiler inlines it with, so
     /// a fold that faults is E0207 at the operation that faults rather than an internal error
-    /// in the compiler (D-473). The value is cached for the constants that read this one; a
-    /// fault caches nothing, so a reader does not fold and reports no second diagnostic.
+    /// in the compiler (D-473). The value is cached for the constants that read this one only
+    /// when the binding is <paramref name="accepted"/>: a fault, or a constant refused for its
+    /// annotation, caches nothing, so a reader does not fold and reports no second diagnostic.
     /// A fold the folder cannot evaluate, one whose operands a type error already covers,
     /// reports nothing here.
     /// </summary>
-    private void FoldConstDecl(ConstDecl node) {
+    private void FoldConstDecl(ConstDecl node, bool accepted) {
         ConstantFoldResult result = new ConstantFolder(
             cd => _constFoldValues.TryGetValue(cd, out GrobValue value) ? value : null).FoldDeclaration(node);
         if (result.Value is { } folded) {
-            _constFoldValues[node] = folded;
+            if (accepted) _constFoldValues[node] = folded;
         } else if (result.FaultSite is { } site) {
             EmitError(ErrorCatalog.E0207,
                 $"The value of 'const {node.Name}' cannot be computed at compile time: {DescribeFoldFault(result.Fault)}.",

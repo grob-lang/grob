@@ -20701,7 +20701,9 @@ The faults are the ones the same operation raises at run time:
 - a `float` divided or taken modulo by `0.0` or `-0.0` (E5004, E5005). This is the first
   sibling: D-273 and D-278 make these throw at run time, but the fold returned Infinity or NaN.
 
-A `const` that reads one whose fold faulted is not folded and reports nothing more. The message
+A `const` that reads one whose fold faulted, or one refused for its annotation, is not folded and
+reports nothing more; a fault of its own beside that reader, as in `a + (2 / 0)`, is a second
+cause and is reported (PR #296 review). The message
 names the `const` and the fault: `The value of 'const x' cannot be computed at compile time:
 integer division by zero.`
 
@@ -21003,7 +21005,8 @@ _(Full detail in `grob-vm-architecture.md`)_
 
 _This document is the authoritative decisions record for Grob._
 _December 2026 — D-473 added, with a source change._
-_**A constant whose fold faults is E0207, and an index the VM cannot perform is refused at compile time**: the checker_
+_**A constant whose fold faults is E0207, and an index the VM cannot perform is refused at compile time when the_
+_receiver's and the index's types are known**: the checker_
 _folds each `const` with the folder the compiler uses, reporting an `int` overflow or a zero divisor of either kind at_
 _the operation, and the folder widens a mixed pair and compares by IEEE 754 as at run time. An index on a receiver with_
 _no index is E0018 and on a nullable array or map E0101; an index of the wrong kind is E0001 or E0104. R-68, R-75_

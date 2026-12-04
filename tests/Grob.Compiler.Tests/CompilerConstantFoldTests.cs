@@ -20,8 +20,14 @@ public sealed class CompilerConstantFoldTests {
         new TypeChecker(bag, SharedCatalogue.Stdlib).Check(unit);
         Assert.False(bag.HasErrors, string.Join("; ", bag.Errors.Select(d => $"[{d.Code}] {d.Message}")));
         Chunk chunk = GrobCompiler.Compile(unit, bag);
-        // The const emits no binding, so the only constant `print(x)` loads is the folded value.
+        // The const emits no binding: `print(x)` is the whole program, a direct load of the
+        // folded value from the pool, on the print's own line.
+        int printLine = source.Count(c => c == '\n') + 2;
         Assert.Equal(1, chunk.ConstantCount);
+        Assert.Equal(
+            [(byte)OpCode.Constant, 0, (byte)OpCode.Print, (byte)OpCode.Return],
+            Enumerable.Range(0, chunk.Count).Select(chunk.ReadByte));
+        Assert.Equal([printLine, printLine, printLine], Enumerable.Range(0, 3).Select(chunk.GetLine));
         return chunk.ReadConstant(0);
     }
 

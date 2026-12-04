@@ -124,6 +124,33 @@ public sealed class TypeCheckerConstantFoldTests {
         AssertFoldFault(TypeCheckSource("const a := 1 / 0\nconst b := a + 1\nprint(b)\n"),
             "integer division by zero", line: 1, column: 12);
 
+    // The reader of a faulted const does not fold, but a fault of its own beside that reader
+    // is a second cause and is reported (PR #296 review).
+    [Fact]
+    public void IndependentFault_BesideAReaderOfAFaultedConst_IsReported() {
+        DiagnosticBag bag = TypeCheckSource("const a := 1 / 0\nconst b := a + (2 / 0)\n");
+        Assert.Equal(["E0207", "E0207"], bag.Errors.Select(d => d.Code));
+        Assert.Equal([(1, 12), (2, 17)], bag.Errors.Select(d => (d.Range.Start.Line, d.Range.Start.Column)));
+    }
+
+    // Whether `&&` or `||` would evaluate its right operand is unknown when the left one did
+    // not fold, so the right one is not folded.
+    [Fact]
+    public void FaultBesideAShortCircuitOfAFaultedConst_IsNotReported() =>
+        AssertFoldFault(TypeCheckSource("const a := 1 / 0 > 0\nconst b := a && 1 / 0 > 0\n"),
+            "integer division by zero", line: 1, column: 12);
+
+    // A const refused for its annotation gives its readers no value, so a fold through it
+    // reports nothing more (PR #296 review).
+    [Fact]
+    public void ReaderOfAConstRefusedForItsAnnotation_IsNotFolded() {
+        DiagnosticBag bag = TypeCheckSource("const zero: string := 0\nconst x := 1 / zero\n");
+        Assert.DoesNotContain(bag.Errors, d => d.Code == "E0207");
+        Diagnostic first = bag.Errors.First();
+        Assert.Equal("E0001", first.Code);
+        Assert.Equal((1, 23), (first.Range.Start.Line, first.Range.Start.Column));
+    }
+
     [Fact]
     public void Faults_InTwoConsts_AreBothReported() {
         DiagnosticBag bag = TypeCheckSource("const a := 1 / 0\nconst b := 1 % 0\n");
