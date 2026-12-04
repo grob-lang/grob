@@ -1,0 +1,27 @@
+{
+  "about": "Change tiers (D-466), read by tooling/classify-changes.ps1. A path matching 'docs' needs the build and tests; a path matching only 'inert' needs neither; any other path needs everything. Widen 'inert' only for files no test, tool or build step reads: ChangeTierTests guards it.",
+  "docs": [
+    "docs/design/*.md",
+    "docs/wiki/**",
+    "docs/errors/**",
+    "README.md"
+  ],
+  "inert": [
+    "docs/dev/**",
+    "docs/prompts/**",
+    "docs/design/*.png",
+    "docs/design/*.pdf",
+    "prompts/**",
+    ".grob-session/**",
+    ".claude/**",
+    "**/CLAUDE.md",
+    "AGENTS.md",
+    "CONTRIBUTING.md",
+    "SECURITY.md",
+    "LICENSE",
+    ".coderabbit.yaml",
+    ".markdownlint.json",
+    ".mcp.json",
+    ".vscode/**"
+  ]
+}

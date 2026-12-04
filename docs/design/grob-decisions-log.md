@@ -462,6 +462,7 @@ ubiquity not quality. Python owns education but is dynamically typed. Grob targe
 | D-463 | November 2026 | Compiler — type checker; Deferred Work Register | **A struct in a function type's parameter or return is compared by its declared name, and an array or a map there, the element of an array of functions and the value of a map of functions by their element and value types.** `FunctionTypeDescriptor` carries a `PositionIdentity` for each position, a struct's declared name, an array's element descriptor or a map's value descriptor, compared invariantly beside the kinds D-461 compares, and `ArrayTypeDescriptor` and `MapTypeDescriptor` carry a function element's or value's shape. A function type's positions resolve as a signature's do, so a struct position is a struct, not `unknown`. The shape follows an element out of the array or map through `fs[0]`, `m[k]`, `for…in`, `first`, `last`, `get`, `values` and a call's result; an array literal combines its elements' shapes, and a nested one its inner arrays', by one rule at every depth and in any order: an element of unknown type, an untracked function and an array of unknown contents give no constraint and leave no shape published, and only an empty literal takes its siblings'. `append`, `insert`, `set` and an index assignment compare the shape. A call through a function value compares an array argument's element type and a struct argument's name, as a direct call does (R-57 in part). A lambda's result keeps the value rules, its struct, array or map identity included. A store into an element or a map value ends an inferred return as an assignment does, by D-461's rule (Decision 5), where both the stored value's shape and the collection's are tracked; a value with no tracked shape is stored by its flat kind and changes nothing, and so does a store refused for its value, its `insert` index or its `set` key, or made through an undefined index or key. E0001, E0004 or E0005 as the position gives, no new code. Not done, and filed or extended: a map literal's type arguments, R-100; assignment and a map argument, R-101; a block lambda's earlier returns, R-102; a struct field's array, R-89; an aliased array of inferred lambdas, R-96; a lambda element given a widened argument, R-63. Supersedes D-461 in part. R-98 closed; R-86 narrowed, its nested literal now type-checking. Count unchanged at 122. _(R-86's ternary half closed by D-464)_ |
 | D-464 | November 2026 | Compiler — type checker; Deferred Work Register | **An assignment to an array or a map, a field's value and default, a map argument and a map return are compared by the array's element type and the map's value type, and a call's map result carries its value type.** `CollectionIdentityAssignable` is `ArrayElementAssignable` or `MapValueAssignable` by the target's kind, the binding's own rule, and every store but an assignment to an anonymous struct's field goes through it: an assignment to a binding, a parameter or a declared type's field, a field's value and default, a parameter's default, an argument to a declared function and a return. `ResolvedFieldInfo` carries a map field's value descriptor. A declared function's or a function value's map return records its value type on the call, so `use(make())` with mismatched map values is E0004 and `m := make()` carries the type onward; a declared map return is checked, as an array return is. Phase 1.5 gives an annotated global array its element type, so a function declared above it reads `xs[0]` by it. An array literal names a struct element's identity only, where an annotated scalar's annotation read as one, which closes R-86's ternary half, its nested half fixed by D-463's review round, and an `Error` element is permissive, so a literal reports once. E0001, E0004 or E0005 as the site gives, no new code. Not done, and filed or extended: an assignment to a struct field by the struct's name, R-103; an assignment to an array's or a string's property, R-104; a field read's descriptors and an anonymous struct's fields, R-89; three gaps the review met in D-463's code, R-105 to R-107; the routes a lambda's inferred return survives by, R-108, owned by R-96; from the review of PR #281, an index assignment's map key, R-109, what a store into a typed collection of functions records, R-110, and an array literal holding an inner array of `unknown` elements or a `filter` result, R-63 and R-89; a native's map result, R-111; an unannotated array binding read above it, R-112. R-101, R-86 and R-41 closed. Count unchanged at 122. |
 | D-465 | December 2026 | Compiler — type checker, bytecode emission; Deferred Work Register | **A lambda written at a site typed with a function type takes that type, and every other function value is compared invariantly.** Where a lambda literal is the value at a binding's annotation, an assignment, an argument, a struct field, a parameter default, a return or a store into a typed array or map of functions, its results are checked once against the type's return by the value rules and the lambda becomes that type; `LambdaExpr.WidensResultToFloat` has the compiler widen an `int` result in the lambda's chunk, so `k: fn(): float := () => 1` gives `1.0`. By Chris's rulings an array's element type stays invariant when lambdas give it (D-351), so `ys: (fn(): float)[] := xs` after `xs := [() => 1]` is E0001, and a lambda with no typed site has its body's return, compared invariantly as a declared function's is (D-461 Decision 1), so `k := () => 1` then `h: fn(): float := k` is E0001. `ReturnIsInferred`, `AfterAssigning` and the binding and store provenance are gone. Supersedes D-461 Decision 2 and its amendment and D-463 Decision 5. R-96 and R-108 closed, R-110 narrowed, R-113 filed for a lambda in a ternary's or switch's arm or beside another in an array literal. Count unchanged at 122. |
+| D-466 | December 2026 | Tooling — CI, pre-push gate | **A pull request's changed paths choose how much of CI and the pre-push gate it runs.** `tooling/change-tiers.json` names two lists and `tooling/classify-changes.ps1` applies them: tier `docs`, documents a test or tool reads (`docs/design/*.md`, `docs/wiki/**`, `docs/errors/**`, `README.md`), builds and runs every test but skips the format check, the SBOM and Sonar; tier `inert`, prose nothing reads (`docs/dev/`, `docs/prompts/`, `prompts/`, hand-offs, `.claude/`, `CLAUDE.md`, `AGENTS.md` and the like), skips the build and tests too; any other path is `full`. In CI a push to `main` is always `full`. The classifier fails open, and the required checks always report: Build & Test and Format Check skip steps, not jobs, since a matrix job skipped by a job-level `if` never reports under its legs' names. The pre-push coverage gate skips an `inert` push, classifying the whole branch from its merge base with `origin/main`. `ChangeTierTests` guards the lists against the tracked tree. Rejected: workflow-level `paths-ignore`, a filtered test subset for `docs`, `dorny/paths-filter` and a C# classifier. No error code; count unchanged at 122. |
 
 ---
 
@@ -20118,6 +20119,107 @@ Cites D-326 (function types), D-351 (array element identity), D-448 (combined sh
 
 ---
 
+### D-466 — A pull request's changed paths choose how much of CI and the pre-push gate it runs (December 2026)
+
+Area: Tooling — CI, pre-push gate
+Supersedes: none
+Superseded by: none
+Refines: D-317, D-328
+
+**The decision.** Every pull request into `main` takes one of three change tiers from the files it
+changes, and CI runs only what that tier needs. `tooling/change-tiers.json` holds two lists, and
+`tooling/classify-changes.ps1` applies them:
+
+- **`docs`**: documents a test or tool reads, `docs/design/*.md`, `docs/wiki/**`, `docs/errors/**`
+  and `README.md`. The build and the full test suite run; the format check, the SBOM and the Sonar
+  scan, which read only C#, are skipped.
+- **`inert`**: prose nothing reads, among them `docs/dev/`, `docs/prompts/`, `prompts/`, the
+  hand-offs under `.grob-session/`, `.claude/`, every `CLAUDE.md` and `AGENTS.md`. The build and
+  tests are skipped too.
+- **`full`**: any other path, code, tests, tooling, workflows and anything new. Everything runs.
+
+A change takes the highest tier among its files. The secret scans, Trivy, the NuGet audit and
+CodeRabbit run for every tier. In CI a push to `main` is always `full`, so the main branch's Sonar
+analysis and SBOM stay whole. The pre-push hook's coverage gate skips an `inert` push and runs a
+`docs` or `full` one as before.
+
+**Why three tiers and not two.** Much of the corpus is test input, not prose. The consistency
+suite reads the decisions log, the error-code registry and the ADRs; the error-examples harness
+runs the gold masters under `docs/errors/examples/`; the public-samples gate compiles every
+`grob` block in `README.md` and the wiki, and the crash oracle seeds its corpus slice from them.
+A two-tier "docs only" skip would let a decisions-log edit without its index row, or a broken
+wiki example, through to `main`. The `docs` tier keeps every test for those files and skips only
+the work that reads C#.
+
+**It fails open.** No changed files, a missing or malformed rules file, an unreadable range or a
+failed classify job gives `full`. Every workflow gate tests the tier negatively under
+`!cancelled()`, so an empty tier runs the step. A wrong `full` costs minutes; a wrong `inert`
+would let a breaking change skip its tests, so the lists are guarded (below). Both callers diff
+with `--no-renames`: with rename detection on, `--name-only` lists only a renamed file's new
+path, so moving `src/Grob.Core/Chunk.cs` to `docs/dev/` read as `inert`, measured on a dangling
+commit, where with `--no-renames` the deleted source path makes it `full` (found by the pre-push
+review). Every git call that lists paths, the two diffs and the guards' `ls-files`, passes `-z`:
+git otherwise quotes a path holding a non-ASCII character, a quote, a tab or a backslash, and
+`core.quotePath=false`, the first fix, covers only the non-ASCII case. A quoted path reaches the
+patterns and the guards' prefix checks as something else. With `-z` a path holding a line break,
+which cannot travel one per line to the classifier, makes the tier `full`, and the guards fail on
+one (both found by the review of PR #286).
+
+**Coverage of the scripts.** SonarCloud counted the new PowerShell lines as uncovered, and
+coverlet instruments .NET only, so its new-code gate read 0%. By Chris's ruling,
+`tooling/**/*.ps1` joins `sonar.coverage.exclusions`, with its entry in
+`docs/dev/coverage-policy.md`: the classifier is tested end to end through `pwsh` by
+`ChangeTierTests`, no Grob logic may live in a script, and the scripts stay in scope for issue
+detection. Refines D-328's scope, which names .NET projects only.
+
+**Required checks keep reporting.** `main` requires `Build & Test (ubuntu-latest)`,
+`Build & Test (windows-latest)` and `Format Check`. A matrix job skipped by a job-level `if`
+never expands its matrix, so its legs never report under those names and the pull request waits
+for them for good. Those two jobs therefore always run and skip their steps, reporting success
+in seconds. The SBOM and Sonar jobs are not required and skip at job level.
+
+**Rejected alternatives.** Workflow-level `paths-ignore` leaves the required checks unreported.
+Running a filtered subset of tests for the `docs` tier was rejected: a later test that reads a
+document but is missing from the filter would skip silently, where the full suite costs about two
+minutes and cannot drift. `dorny/paths-filter` adds a third-party action to pin and audit under
+D-317 for what twenty lines of script do. A C# classifier in DriftCheck would need the .NET SDK
+and a build before it could decide to skip a build.
+
+**The pre-push range.** The hook classifies the whole branch, from its merge base with
+`origin/main` to the pushed commit, `PRE_COMMIT_TO_REF`, whatever old ref pre-commit sends. For a
+new branch pre-commit sends the parent of the first commit no remote holds, so a branch stacked on
+another pushed branch would be classified from its newest commits alone, and a prose-only commit
+on top of unmerged code could skip (found by the review of PR #286; checked on dangling commits,
+where that stacked push now runs in full). A hand-off branch cut from `main` is still `inert` and
+skips. The proposal named a first push `full`; the first implementation read pre-commit's range
+and classified only an all-zero old ref from the merge base, which the review showed was the wrong
+premise.
+
+**Tests.** `ChangeTierTests` in `Grob.Consistency.Tests` runs the classifier through `pwsh` for
+each tier, mixed tiers, backslash paths, no paths and malformed or missing rules. Its live guards
+read `git ls-files`: no `inert` pattern matches a tracked file under `src/`, `tests/`, `tooling/`,
+`bench/`, `plugins/`, `.github/`, `docs/wiki/` or `docs/errors/`, a design document or
+`README.md`, the agent instruction files named `CLAUDE.md` excepted; every tracked file under
+`docs/` is placed in a tier, so a new folder there fails the build until it is placed; and the
+tree holds files of all three tiers. The pre-push skip was checked on dangling commits built off
+`main`: a hand-off-only commit and one adding `docs/dev/café notes.md`, which git's default
+listing quotes, skip; a rename out of `src/` and a hand-off stacked on a code commit run in full.
+In CI only the `full` path ran
+before merging, on this change's own pull request: a pull request into `main` runs the workflows
+its merge commit holds, so one built on this branch also changes `tooling/` and `.github/` and is
+`full`, and one built on `main` runs the workflows without tiers. The `docs` and `inert` paths
+first run on the next such pull request after this merges, the next hand-off being the first
+`inert` one.
+
+**Docs in this commit.** `docs/dev/change-tiers.md` says how to place a new path. `CLAUDE.md`'s
+quality gates note the pre-push skip.
+
+Cites D-317 (supply-chain hardening, the pinned actions and harden-runner), D-328 and D-438 (the
+coverage floor the pre-push gate proxies), D-430 (the public-samples gate), D-429 (the
+error-examples harness) and D-451 (the crash oracle's corpus slice).
+
+---
+
 
 ## Post-MVP Decisions
 
@@ -20347,7 +20449,12 @@ _(Full detail in `grob-vm-architecture.md`)_
 ---
 
 _This document is the authoritative decisions record for Grob._
-_December 2026 — D-465 added, with a source change. **A lambda written at a site typed with a function type takes_
+_December 2026 — D-466 added, with a tooling and CI change. **A pull request's changed paths choose how much of_
+_CI and the pre-push gate it runs**: tier `docs` (documents a test or tool reads) builds and tests but skips the_
+_format check, the SBOM and Sonar; tier `inert` (prose nothing reads) skips the build and tests too; anything else_
+_is `full`. `tooling/change-tiers.json` holds the lists, `tooling/classify-changes.ps1` applies them and fails open,_
+_and `ChangeTierTests` guards them. Required checks always report, by skipping steps rather than jobs._
+_Previous: December 2026 — D-465 added, with a source change. **A lambda written at a site typed with a function type takes_
 _that type, and every other function value is compared invariantly**: `k: fn(): float := () => 1` gives `1.0`, the_
 _`int` widened in the lambda's own chunk, while `k := () => 1` then `h: fn(): float := k` is E0001, and by Chris's_
 _ruling so is `ys: (fn(): float)[] := xs` after `xs := [() => 1]`. `ReturnIsInferred` and the binding and store_

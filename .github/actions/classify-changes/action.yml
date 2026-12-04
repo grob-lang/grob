@@ -1,0 +1,42 @@
+name: Classify changes
+description: >-
+  Names the change tier a pull request needs (D-466), full, docs or inert, from the files
+  its merge commit changes, through tooling/classify-changes.ps1. The caller checks the
+  repository out with fetch-depth 2 so the merge commit's first parent is present. Any
+  event other than a pull request, and any failure, gives full.
+
+outputs:
+  tier:
+    description: The change tier, full, docs or inert.
+    value: ${{ steps.classify.outputs.tier }}
+
+runs:
+  using: composite
+  steps:
+    - id: classify
+      shell: pwsh
+      env:
+        EVENT_NAME: ${{ github.event_name }}
+      run: |
+        $tier = 'full'
+        if ($env:EVENT_NAME -eq 'pull_request') {
+          # A pull request checks out its merge commit, whose first parent is the base
+          # branch's head, so this diff is exactly the files the pull request changes.
+          # --no-renames lists a renamed file's old path as a deletion, so moving code
+          # into an inert folder still reads as a code change. -z ends each path with NUL
+          # and quotes none, so a path holding a quote, a tab or a non-ASCII character
+          # reaches the patterns as itself; one holding a line break cannot travel one
+          # per line to the classifier, so it leaves the tier full.
+          $raw = (git diff -z --no-renames --name-only HEAD^1 HEAD | Out-String)
+          $diffOk = $LASTEXITCODE -eq 0
+          $files = @($raw.TrimEnd("`r", "`n") -split "`0" | Where-Object { $_ })
+          $hasLineBreak = @($files | Where-Object { $_ -match "[`r`n]" }).Count -gt 0
+          if ($diffOk -and -not $hasLineBreak) {
+            $answer = ($files | pwsh -NoProfile -NonInteractive -File tooling/classify-changes.ps1 | Out-String).Trim()
+            if ($LASTEXITCODE -eq 0 -and $answer -in 'full', 'docs', 'inert') { $tier = $answer }
+          }
+          "Changed files: $($files.Count)" | Out-File -Append $env:GITHUB_STEP_SUMMARY
+        }
+        "Change tier (D-466): **$tier**" | Out-File -Append $env:GITHUB_STEP_SUMMARY
+        "tier=$tier" | Out-File -Append $env:GITHUB_OUTPUT
+        Write-Host "Change tier: $tier"

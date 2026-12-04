@@ -6,19 +6,53 @@ on:
   pull_request:
     branches: [main]
 
+# Read-only by default. Only the scan job below may write, for PR decoration: a
+# workflow-level write grant would reach the classify job too (Sonar
+# githubactions:S8233).
 permissions:
   contents: read
-  # Required for SonarCloud to post inline PR-decoration comments.
-  pull-requests: write
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
+  # Change tiers (D-466): Sonar analyses C#, so a pull request that changes no
+  # code (tier docs or inert) skips the scan. A push to main is always full,
+  # which keeps the main branch's analysis whole. The gate fails open: an
+  # empty tier, from a failed classify job, runs the scan.
+  classify:
+    name: Classify changes
+    runs-on: ubuntu-latest
+    outputs:
+      tier: ${{ steps.classify.outputs.tier }}
+
+    steps:
+      - name: Harden runner
+        uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
+        with:
+          egress-policy: audit
+
+      # Depth 2 holds the pull request's merge commit and its first parent.
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+
+      - name: Classify
+        id: classify
+        uses: ./.github/actions/classify-changes
+
   sonarcloud:
     name: SonarCloud
+    needs: classify
+    if: ${{ !cancelled() && needs.classify.outputs.tier != 'docs' && needs.classify.outputs.tier != 'inert' }}
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      # Required for SonarCloud to post inline PR-decoration comments.
+      pull-requests: write
 
     steps:
       - name: Harden runner
@@ -80,7 +114,7 @@ jobs:
             /d:sonar.host.url="https://sonarcloud.io" \
             /d:sonar.token="$SONAR_TOKEN" \
             /d:sonar.cs.opencover.reportsPaths="**/TestResults/**/coverage.opencover.xml" \
-            /d:sonar.coverage.exclusions="**/Grob.Cli/Program.cs,**/Grob.Lsp/Program.cs,**/bench/**" \
+            /d:sonar.coverage.exclusions="**/Grob.Cli/Program.cs,**/Grob.Lsp/Program.cs,**/bench/**,tooling/**/*.ps1" \
             /d:sonar.test.exclusions="**/*.Tests/**" \
             /d:sonar.qualitygate.wait=true \
             /d:sonar.issue.ignore.multicriteria="e1,e2,e3,e4,e5,e6,e7,e8,e9,e10,e11" \
