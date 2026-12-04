@@ -510,7 +510,7 @@ public sealed class TypeCheckerCollectionAssignmentTests {
     public void GlobalNullableAnnotatedArray_FunctionDeclaredAboveReadsAnElement_IsTypedByTheAnnotation() =>
         AssertSingleError("""
             fn early(): int {
-                return xs[0] + 1
+                return (xs ?? [])[0] + 1
             }
             xs: string[]? := ["a"]
             """, "E0002", 2, 12);
@@ -583,7 +583,7 @@ public sealed class TypeCheckerCollectionAssignmentTests {
     public void GlobalAnnotatedMapOfArrays_FunctionDeclaredAboveReadsAnInnerElement_IsTypedByTheAnnotation() =>
         AssertSingleError("""
             fn early(): string {
-                return m["k"][0]
+                return (m["k"] ?? [])[0]
             }
             m: map<string, int[]> := map<string, int[]>{ "k": [1] }
             """, "E0005", 2, 12);
@@ -592,7 +592,7 @@ public sealed class TypeCheckerCollectionAssignmentTests {
     public void GlobalAnnotatedMapOfArrays_FunctionDeclaredAboveReadsAnInnerElementAsItsType_IsAccepted() =>
         AssertNoErrors("""
             fn early(): int {
-                return m["k"][0] + 1
+                return (m["k"] ?? [])[0] + 1
             }
             m: map<string, int[]> := map<string, int[]>{ "k": [1] }
             """);

@@ -47,7 +47,7 @@ public sealed class ErrorCodeCountTests {
     }
 
     [Fact]
-    public void Corpus_HasTheExpectedLiveCountOf123() {
+    public void Corpus_HasTheExpectedLiveCountOf124() {
         // A standing anchor: if the count legitimately changes, this and the
         // canonical footer line move together, by intent, in the same change.
         // D-320 added E1103 (reserved identifier used as a binding name): 107 -> 108.
@@ -71,9 +71,10 @@ public sealed class ErrorCodeCountTests {
         // D-440 (the regex increment) minted E0602 (invalid regex pattern), specified by
         // D-432 Decision 5: 120 -> 121.
         // D-448 added E0017 (called value is not a function): 121 -> 122.
-        // D-473 added E0207 (constant expression cannot be evaluated): 122 -> 123.
-        Assert.Equal(123, ConsistencyChecks.ActualErrorCatalogCount());
-        Assert.Equal(123, ConsistencyChecks.ParseSummaryIndexCount(RepoPaths.ErrorCodes));
-        Assert.Equal(123, ConsistencyChecks.ParseFooterTotal(RepoPaths.ErrorCodes));
+        // D-473 added E0207 (constant expression cannot be evaluated): 122 -> 123,
+        // and E0018 (indexed value has no index): 123 -> 124.
+        Assert.Equal(124, ConsistencyChecks.ActualErrorCatalogCount());
+        Assert.Equal(124, ConsistencyChecks.ParseSummaryIndexCount(RepoPaths.ErrorCodes));
+        Assert.Equal(124, ConsistencyChecks.ParseFooterTotal(RepoPaths.ErrorCodes));
     }
 }

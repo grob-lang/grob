@@ -419,7 +419,7 @@ public sealed class TypeCheckerFunctionTypeIdentityTests {
     [Theory]
     [InlineData("print(fss[0][0](2.5))")]
     [InlineData("print(fss[1][0](2.5))")]
-    [InlineData("print(fss.first()[0](2.5))")]
+    [InlineData("print((fss.first() ?? [])[0](2.5))")]
     [InlineData("print(fss.filter((r) => true)[0][0](2.5))")]
     [InlineData("for row in fss { print(row[0](2.5)) }")]
     [InlineData("k: (fn(float): float)[][] := fss")]

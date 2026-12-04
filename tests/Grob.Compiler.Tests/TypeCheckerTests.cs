@@ -708,7 +708,8 @@ public sealed class TypeCheckerTests {
     /// <summary>An index expression type-checks without error.</summary>
     [Fact]
     public void Expression_Index_NoError() {
-        (_, DiagnosticBag bag) = TypeCheckSource("xs := nil\ny := xs[0]\n");
+        // A receiver typed nil is refused with E0101 (D-473, TypeCheckerIndexTests).
+        (_, DiagnosticBag bag) = TypeCheckSource("xs := [1]\ny := xs[0]\n");
         Assert.False(bag.HasErrors, ParserTestHelpers.FormatDiagnostics(bag));
     }
 

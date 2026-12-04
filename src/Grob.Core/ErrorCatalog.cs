@@ -170,6 +170,15 @@ public static class ErrorCatalog {
         Severity: DiagnosticSeverity.Error,
         Throws: null);
 
+    /// <summary>indexed value has no index: a receiver of a known type other than an array or a map (D-473)</summary>
+    public static readonly ErrorDescriptor E0018 = new(
+        Code: "E0018",
+        Title: "indexed value has no index",
+        Category: ErrorCategory.Type,
+        Status: ErrorStatus.PreRelease,
+        Severity: DiagnosticSeverity.Error,
+        Throws: null);
+
     /// <summary>nil dereference without `?.` or `??`</summary>
     public static readonly ErrorDescriptor E0101 = new(
         Code: "E0101",
@@ -1155,6 +1164,7 @@ public static class ErrorCatalog {
         E0015,
         E0016,
         E0017,
+        E0018,
         E0101,
         E0102,
         E0103,

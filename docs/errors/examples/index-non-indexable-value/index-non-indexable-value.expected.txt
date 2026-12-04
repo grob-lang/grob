@@ -1,0 +1,8 @@
+error[E0018]: indexed value has no index
+  --> index-non-indexable-value.grob:3:10
+   |
+ 3 | first := retries[0]
+   |          ^^^^^^^^^^
+   |
+   = note: 'retries' has type int, which has no index; only an array or a map can be indexed
+   = help: remove the index to use the value of 'retries'
