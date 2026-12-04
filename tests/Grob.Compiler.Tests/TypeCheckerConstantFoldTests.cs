@@ -113,6 +113,9 @@ public sealed class TypeCheckerConstantFoldTests {
     [Fact]
     public void Fault_NamesTheConst() {
         Diagnostic d = Assert.Single(TypeCheckSource("const ratio := 1 / 0\n").Errors);
+        Assert.Equal("E0207", d.Code);
+        Assert.Equal(1, d.Range.Start.Line);
+        Assert.Equal(16, d.Range.Start.Column);
         Assert.Contains("'const ratio'", d.Message, StringComparison.Ordinal);
     }
 
@@ -124,8 +127,8 @@ public sealed class TypeCheckerConstantFoldTests {
     [Fact]
     public void Faults_InTwoConsts_AreBothReported() {
         DiagnosticBag bag = TypeCheckSource("const a := 1 / 0\nconst b := 1 % 0\n");
-        Assert.Equal(2, bag.Errors.Count());
-        Assert.All(bag.Errors, d => Assert.Equal("E0207", d.Code));
+        Assert.Equal(["E0207", "E0207"], bag.Errors.Select(d => d.Code));
+        Assert.Equal([(1, 12), (2, 12)], bag.Errors.Select(d => (d.Range.Start.Line, d.Range.Start.Column)));
     }
 
     // -----------------------------------------------------------------------
@@ -151,21 +154,23 @@ public sealed class TypeCheckerConstantFoldTests {
     // A constant whose operands carry a type error does not fold, and reports the type error
     // alone: the folder leaves an operand pair it cannot evaluate unresolved, never a fault.
     [Theory]
-    [InlineData("const x := \"a\" - 1\n", "E0002")]
-    [InlineData("const x := \"a\" * \"b\"\n", "E0002")]
-    [InlineData("const x := \"a\" / 2\n", "E0002")]
-    [InlineData("const x := \"a\" % \"b\"\n", "E0002")]
-    [InlineData("const x := true < false\n", "E0002")]
-    [InlineData("const x := 1 && true\n", "E0002")]
-    [InlineData("const x := true || 1\n", "E0002")]
-    [InlineData("const x := -\"a\"\n", "E0002")]
-    [InlineData("const x := !1\n", "E0002")]
-    [InlineData("const x := -true + 1\n", "E0002")]
-    public void TypeErrorInConstant_IsTheOnlyDiagnostic(string source, string code) {
+    // A logical operator reports at the operand that is not a bool, the others at the expression.
+    [InlineData("const x := \"a\" - 1\n", 12)]
+    [InlineData("const x := \"a\" * \"b\"\n", 12)]
+    [InlineData("const x := \"a\" / 2\n", 12)]
+    [InlineData("const x := \"a\" % \"b\"\n", 12)]
+    [InlineData("const x := true < false\n", 12)]
+    [InlineData("const x := 1 && true\n", 12)]
+    [InlineData("const x := false || 1\n", 21)]
+    [InlineData("const x := -\"a\"\n", 12)]
+    [InlineData("const x := !1\n", 12)]
+    [InlineData("const x := -true + 1\n", 12)]
+    public void TypeErrorInConstant_IsTheOnlyDiagnostic(string source, int column) {
         DiagnosticBag bag = TypeCheckSource(source);
         Diagnostic d = Assert.Single(bag.Errors);
-        Assert.Equal(code, d.Code);
+        Assert.Equal("E0002", d.Code);
         Assert.Equal(1, d.Range.Start.Line);
+        Assert.Equal(column, d.Range.Start.Column);
     }
 
     // Two causes, two diagnostics: the inner division faults, and the outer `+` mixes kinds.
@@ -173,16 +178,34 @@ public sealed class TypeCheckerConstantFoldTests {
     public void FaultBesideTypeError_ReportsBoth() {
         DiagnosticBag bag = TypeCheckSource("const x := (1 / 0) + \"a\"\n");
         Assert.Equal(["E0002", "E0207"], bag.Errors.Select(d => d.Code));
-        Assert.Equal([12, 13], bag.Errors.Select(d => d.Range.Start.Column));
+        Assert.Equal([(1, 12), (1, 13)], bag.Errors.Select(d => (d.Range.Start.Line, d.Range.Start.Column)));
     }
 
     [Fact]
     public void ParseErrorInConstant_IsNotAlsoE0207() {
         DiagnosticBag bag = TypeCheckSource("const x := 1 / \n");
-        Assert.NotEmpty(bag.Errors);
-        Assert.Equal("E2001", bag.Errors.First().Code);
-        Assert.DoesNotContain(bag.Errors, d => d.Code == "E0207");
+        Diagnostic d = Assert.Single(bag.Errors);
+        Assert.Equal("E2001", d.Code);
+        Assert.Equal(1, d.Range.Start.Line);
+        Assert.Equal(14, d.Range.Start.Column);
     }
+
+    // `&&` and `||` short-circuit at run time, so an operand the left side decides is never
+    // evaluated, and a fault in it is no fault.
+    [Theory]
+    [InlineData("const ZERO := 0\nconst x := ZERO != 0 && 10 / ZERO > 1\n")]
+    [InlineData("const x := true || 1 / 0 > 0\n")]
+    [InlineData("const x := false && 9223372036854775807 + 1 > 0\n")]
+    public void ShortCircuitedOperand_IsNotFolded(string source) {
+        DiagnosticBag bag = TypeCheckSource(source);
+        Assert.False(bag.HasErrors, FormatDiagnostics(bag));
+    }
+
+    [Theory]
+    [InlineData("const x := true && 1 / 0 > 0\n", 20)]
+    [InlineData("const x := false || 1 / 0 > 0\n", 21)]
+    public void OperandTheLeftSideDoesNotDecide_IsFolded(string source, int column) =>
+        AssertFoldFault(TypeCheckSource(source), "integer division by zero", line: 1, column: column);
 
     [Fact]
     public void NonConstBinding_DivisionByZero_IsLeftToTheRuntime() {
@@ -195,5 +218,7 @@ public sealed class TypeCheckerConstantFoldTests {
         DiagnosticBag bag = TypeCheckSource("y := 0\nconst x := 1 / y\n");
         Diagnostic d = Assert.Single(bag.Errors);
         Assert.Equal("E0205", d.Code);
+        Assert.Equal(2, d.Range.Start.Line);
+        Assert.Equal(12, d.Range.Start.Column);
     }
 }

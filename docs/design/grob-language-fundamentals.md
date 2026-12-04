@@ -2273,8 +2273,9 @@ uses the host .NET runtime's IEEE 754 semantics. Values are stable across
 identical .NET versions.
 
 **Evaluation follows the runtime.** A constant folds to the value its expression
-has at run time: an `int` beside a `float` is widened (§15), and `==` compares by
-IEEE 754. A fold that would raise at run time is a compile error, E0207, at the
+has at run time: an `int` beside a `float` is widened (§15), `==` compares by
+IEEE 754, and `&&` and `||` short-circuit, so an operand the left side decides is
+never evaluated. A fold that would raise at run time is a compile error, E0207, at the
 operation that fails (D-473): an `int` result outside the 64-bit range, or an
 `int` or a `float` divided or taken modulo by zero (D-273, D-278).
 

@@ -20710,8 +20710,10 @@ defects in it. A constant mixing `int` and `float`, `const x := 1 + 2.5`, stoppe
 since no fold arm took a mixed pair; and `const x := 1 == 1.0` folded to `false` where the same
 expression prints `true` at run time. The folder widens an `int` beside a `float`, as the
 operators do at run time (§15, D-273), and `==` and `!=` compare by IEEE 754, as the `Equal` opcode does,
-rather than with `GrobValue.Equals`. An `int` folded into a `const` annotated `float` is widened
-by the same folder, for the checker and the compiler alike.
+rather than with `GrobValue.Equals`. `&&` and `||` short-circuit as they do at run time: in
+`const SAFE := ZERO != 0 && 10 / ZERO > 1` the division is never folded, so it is no fault, and
+`SAFE` is `false`. CodeRabbit's pre-push review found that one. An `int` folded into a `const`
+annotated `float` is widened by the same folder, for the checker and the compiler alike.
 
 **Decision 3 — an index on a value of a known type with no index is E0018.** R-75: only an
 array and a map can be indexed at run time, but `one[0]` with `one` an `int`, a `bool`, a

@@ -52,6 +52,8 @@ public sealed class CompilerConstantFoldTests {
     [InlineData("const x := true && !false", true)]
     [InlineData("const x := false || false", false)]
     [InlineData("const x := nil == nil", true)]
+    [InlineData("const z := 0\nconst x := z != 0 && 10 / z > 1", false)]
+    [InlineData("const x := true || 1 / 0 > 0", true)]
     public void BoolFold_MatchesRuntime(string source, bool expected) {
         GrobValue value = FoldedValueOf(source);
         Assert.True(value.IsBool, value.ToString());

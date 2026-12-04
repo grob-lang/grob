@@ -55,6 +55,9 @@ internal sealed class ConstantFolder(Func<ConstDecl, GrobValue?> resolveConst) {
     private ConstantFoldResult FoldBinary(BinaryExpr b) {
         ConstantFoldResult left = Fold(b.Left);
         if (left.Value is not { } l) return left;
+        // `&&` and `||` short-circuit at run time: an operand the left side decides is never
+        // evaluated, so it is not folded and a fault in it is no fault.
+        if (DecidesShortCircuit(b.Operator, l)) return left;
         ConstantFoldResult right = Fold(b.Right);
         if (right.Value is not { } r) return right;
 
@@ -85,6 +88,10 @@ internal sealed class ConstantFolder(Func<ConstDecl, GrobValue?> resolveConst) {
             _ => ConstantFoldResult.Unresolved,
         };
     }
+
+    /// <summary>Whether <paramref name="left"/> alone decides the result: <c>false &amp;&amp;</c> or <c>true ||</c>.</summary>
+    private static bool DecidesShortCircuit(BinaryOperator op, GrobValue left) =>
+        left.IsBool && (op == BinaryOperator.And ? !left.AsBool() : op == BinaryOperator.Or && left.AsBool());
 
     /// <summary>An <c>int</c> beside a <c>float</c> becomes a <c>float</c>, as at run time.</summary>
     private static (GrobValue Left, GrobValue Right) WidenMixedNumeric(GrobValue left, GrobValue right) {

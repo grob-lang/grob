@@ -20,8 +20,11 @@ public sealed partial class TypeChecker {
     /// </summary>
     private bool CheckIndexReceiver(IndexExpr node, GrobType receiverType) {
         switch (receiverType) {
-            case GrobType.Array or GrobType.Map or GrobType.Unknown or GrobType.Error:
+            case GrobType.Array or GrobType.Map or GrobType.Unknown:
                 return true;
+            // A receiver already reported keeps its Error, so nothing above it reports again.
+            case GrobType.Error:
+                return false;
             case GrobType.NullableArray or GrobType.NullableMap or GrobType.Nil:
                 EmitError(ErrorCatalog.E0101,
                     $"{IndexedSubject(node.Target)} has type '{TypeName(receiverType)}', so it may be nil and cannot be indexed. "
@@ -61,8 +64,10 @@ public sealed partial class TypeChecker {
         target is IdentifierExpr id ? $"'{id.Name}'" : "The indexed value";
 
     /// <summary>A struct receiver's type by its declared name (<c>Point</c>, <c>guid</c>), any other by its kind.</summary>
-    private string IndexedTypeName(Expression target, GrobType receiverType) =>
-        receiverType is GrobType.Struct or GrobType.NullableStruct && GetStructTypeName(target) is { } name
-            ? (receiverType == GrobType.NullableStruct ? name + "?" : name)
-            : TypeName(receiverType);
+    private string IndexedTypeName(Expression target, GrobType receiverType) {
+        if (receiverType is not (GrobType.Struct or GrobType.NullableStruct) || GetStructTypeName(target) is not { } name) {
+            return TypeName(receiverType);
+        }
+        return receiverType == GrobType.NullableStruct ? name + "?" : name;
+    }
 }

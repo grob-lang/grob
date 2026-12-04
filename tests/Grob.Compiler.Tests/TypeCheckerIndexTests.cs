@@ -56,6 +56,7 @@ public sealed class TypeCheckerIndexTests {
     [InlineData("p := #{ x: 1 }\nprint(p[0])\n", "'p' has type 'struct'")]
     [InlineData("f := () => 1\nprint(f[0])\n", "'f' has type 'fn'")]
     [InlineData("n: int? := 1\nprint(n[0])\n", "'n' has type 'int?'")]
+    [InlineData("g: guid? := guid.newV4()\nprint(g[0])\n", "'g' has type 'guid?'")]
     public void Read_ReceiverWithNoIndex_IsE0018(string source, string subject) {
         Diagnostic d = AssertSingle(TypeCheckSource(source), "E0018", line: 2, column: 7);
         Assert.Contains(subject, d.Message, StringComparison.Ordinal);
@@ -95,6 +96,11 @@ public sealed class TypeCheckerIndexTests {
     [InlineData("s := \"abc\"\ns[0] = \"x\"\n")]
     public void Write_ReceiverWithNoIndex_IsE0018(string source) =>
         AssertSingle(TypeCheckSource(source), "E0018", line: 2, column: 1);
+
+    // The inner index is the root cause: the outer one, and the `&&` above it, report nothing more.
+    [Fact]
+    public void Read_IndexOfARefusedIndex_IsOneDiagnostic() =>
+        AssertSingle(TypeCheckSource("print((1[0])[0] && true)\n"), "E0018", line: 1, column: 8);
 
     [Fact]
     public void Read_IndexIntoAnIntElement_IsE0018() =>
@@ -223,5 +229,6 @@ public sealed class TypeCheckerIndexTests {
             print(names[i])
             """);
         Assert.Equal(["E0018", "E0001", "E0104"], bag.Errors.Select(d => d.Code));
+        Assert.Equal([(3, 7), (4, 13), (6, 13)], bag.Errors.Select(d => (d.Range.Start.Line, d.Range.Start.Column)));
     }
 }
