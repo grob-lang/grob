@@ -714,6 +714,10 @@ public sealed partial class TypeChecker {
     /// hidden fields, so there is no field for the VM's <c>SetProperty</c> to write.
     /// One root cause, one diagnostic: a <c>readonly</c> root suppresses the property
     /// report. Runs after the target is visited, so the receiver's type name is resolved.
+    /// A property of a built-in type (<c>length</c> and <c>isEmpty</c> of an array and a
+    /// string, <c>length</c>, <c>isEmpty</c>, <c>keys</c> and <c>values</c> of a map) is
+    /// reported the same way (R-104, D-469): the checker recorded it in
+    /// <see cref="_builtInPropertyReceivers"/> when it resolved the read.
     /// </summary>
     private void ReportReadonlyMemberTarget(MemberAccessExpr memberTarget, SourceRange range, string readonlyMessage) {
         if (FindReadonlyRoot(memberTarget) is not null) {
@@ -726,6 +730,11 @@ public sealed partial class TypeChecker {
             (namedType.Properties.ContainsKey(memberTarget.Member) || namedType.Methods.ContainsKey(memberTarget.Member))) {
             EmitError(ErrorCatalog.E0204,
                 $"'{memberTarget.Member}' is a read-only property of '{typeName}'.", range);
+            return;
+        }
+        if (_builtInPropertyReceivers.TryGetValue(memberTarget, out string? receiverName)) {
+            EmitError(ErrorCatalog.E0204,
+                $"'{memberTarget.Member}' is a read-only property of '{receiverName}'.", range);
         }
     }
 }

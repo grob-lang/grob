@@ -338,6 +338,18 @@ public sealed class VirtualMachineRuntimeThrowRoutingTests {
         }, "NilError", "nil dereference");
     }
 
+    /// <summary>The write-side companion to <see cref="Catch_NilError_GetPropertyOnNil_CatchesAndResumes"/> (R-84, D-469).</summary>
+    [Fact]
+    public void Catch_NilError_SetPropertyOnNil_CatchesAndResumes() {
+        AssertCaughtAndResumes(script => {
+            int propConst = script.AddConstant(GrobValue.FromString("x"));
+            int valueConst = script.AddConstant(GrobValue.FromInt(1));
+            script.WriteOpCode(OpCode.Nil, 2);
+            script.WriteOpCode(OpCode.Constant, 2); script.WriteByte((byte)valueConst, 2);
+            script.WriteOpCode(OpCode.SetProperty, 2); script.WriteByte((byte)propConst, 2);
+        }, "NilError", "nil dereference");
+    }
+
     [Fact]
     public void Catch_RuntimeError_ValueStackOverflow_CatchesAndResumes() {
         AssertCaughtAndResumes(script => {

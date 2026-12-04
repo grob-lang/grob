@@ -58,6 +58,10 @@ public sealed class VirtualMachine : IVmCallHost {
     private const string NilErrorLeaf = "NilError";
     private const string RuntimeErrorLeaf = "RuntimeError";
 
+    // The E5201 message of a member read and a member assignment on nil (R-84, D-469):
+    // one constant so the two arms cannot drift apart.
+    private const string NilMemberMessage = "nil dereference: cannot access member on nil value";
+
     private readonly ValueStack _stack = new();
     private readonly IStandardStreams _streams;
     private readonly Dictionary<string, GrobValue> _globals;
@@ -922,10 +926,9 @@ public sealed class VirtualMachine : IVmCallHost {
                             GrobValue receiver = _stack.Pop();
                             // Nil receiver raises E5201 (nil dereference at runtime).
                             if (receiver.IsNil) {
-                                const string message = "nil dereference: cannot access member on nil value";
-                                if (!TryRaiseRuntimeGrobError(NilErrorLeaf, message, line, column,
+                                if (!TryRaiseRuntimeGrobError(NilErrorLeaf, NilMemberMessage, line, column,
                                         boundedFinally, finallyBoundaryFloor, finallyBoundaryStart))
-                                    throw new GrobRuntimeException(ErrorCatalog.E5201.Code, line, column, message);
+                                    throw new GrobRuntimeException(ErrorCatalog.E5201.Code, line, column, NilMemberMessage);
                                 break;
                             }
                             if (receiver.TryAsArray(out GrobArray? array)) {
@@ -1034,6 +1037,13 @@ public sealed class VirtualMachine : IVmCallHost {
                             string setPropertyName = _activeChunk.ReadConstant(setNameIdx).AsString();
                             GrobValue setValue = _stack.Pop();
                             GrobValue setReceiver = _stack.Pop();
+                            // Nil receiver raises E5201 as a read does (R-84, D-469).
+                            if (setReceiver.IsNil) {
+                                if (!TryRaiseRuntimeGrobError(NilErrorLeaf, NilMemberMessage, line, column,
+                                        boundedFinally, finallyBoundaryFloor, finallyBoundaryStart))
+                                    throw new GrobRuntimeException(ErrorCatalog.E5201.Code, line, column, NilMemberMessage);
+                                break;
+                            }
                             if (!setReceiver.TryAsStruct(out GrobStruct? setStruct))
                                 throw new GrobInternalException(
                                     $"SetProperty on non-struct receiver of kind {setReceiver.Kind}");

@@ -316,6 +316,27 @@ public sealed class VirtualMachineNullableTests {
     }
 
     // -------------------------------------------------------------------------
+    // SetProperty — nil receiver → E5201 (R-84, D-469)
+    // -------------------------------------------------------------------------
+
+    [Fact]
+    public void SetProperty_NilReceiver_ThrowsGrobRuntimeException_WithE5201() {
+        var chunk = new Chunk();
+        byte nameIdx = ConstByte(chunk, GrobValue.FromString("x"));
+        byte valueIdx = ConstByte(chunk, GrobValue.FromInt(99));
+        chunk.WriteOpCode(OpCode.Nil, 7);
+        chunk.WriteOpCode(OpCode.Constant, 7); chunk.WriteByte(valueIdx, 7);
+        chunk.WriteOpCode(OpCode.SetProperty, 7); chunk.WriteByte(nameIdx, 7);
+        chunk.WriteOpCode(OpCode.Return, 7);
+
+        var (vm, _) = NewVm();
+        GrobRuntimeException ex = Assert.Throws<GrobRuntimeException>(() => vm.Run(chunk));
+        Assert.Equal("E5201", ex.Code);
+        Assert.Equal(7, ex.Line);
+        Assert.Contains("nil dereference", ex.Message, StringComparison.Ordinal);
+    }
+
+    // -------------------------------------------------------------------------
     // ?. bytecode pattern — hand-built to verify short-circuit at runtime
     // -------------------------------------------------------------------------
 

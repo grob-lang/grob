@@ -2166,6 +2166,11 @@ public sealed partial class TypeChecker {
     /// identical rule.
     /// </summary>
     private GrobType ResolveMapPropertyAccess(MemberAccessExpr node) {
+        // R-104, D-469: the four members below are read-only properties; recorded so an
+        // assignment to one is E0204. A method-family name falls through to E1002.
+        if (node.Member is "length" or "isEmpty" or "keys" or "values") {
+            _builtInPropertyReceivers[node] = MapReceiverName;
+        }
         if (node.Member == "length") {
             node.ResolvedFieldType = GrobType.Int;
             return GrobType.Int;
@@ -2204,6 +2209,11 @@ public sealed partial class TypeChecker {
     /// identical rule for their own receivers.
     /// </summary>
     private GrobType ResolveArrayPropertyAccess(MemberAccessExpr node) {
+        // R-104, D-469: both members are read-only properties; recorded so an assignment
+        // to one is E0204.
+        if (node.Member is "length" or "isEmpty") {
+            _builtInPropertyReceivers[node] = ArrayReceiverName;
+        }
         if (node.Member == "length") {
             node.ResolvedFieldType = GrobType.Int;
             return GrobType.Int;
@@ -3024,6 +3034,9 @@ public sealed partial class TypeChecker {
             GrobType type = property.Signature.Type.Type;
             node.ResolvedFieldType = type;
             node.ResolvedPrimitiveNativeName = property.QualifiedNativeName;
+            // R-104, D-469: a primitive's property is computed by a native, so an assignment
+            // to it is E0204.
+            _builtInPropertyReceivers[node] = TypeName(surface.Receiver);
             return type;
         }
 

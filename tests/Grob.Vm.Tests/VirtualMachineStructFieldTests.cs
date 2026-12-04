@@ -115,18 +115,19 @@ public sealed class VirtualMachineStructFieldTests {
     // -----------------------------------------------------------------------
 
     [Fact]
-    public void SetProperty_NonStructReceiver_ThrowsInternalException() {
-        // Nil (or any non-struct value) as the SetProperty receiver is a VM-level bug:
+    public void SetProperty_NonNilNonStructReceiver_ThrowsInternalException() {
+        // A non-nil, non-struct value as the SetProperty receiver is a VM-level bug:
         // the type checker should have rejected the source. SetProperty throws
-        // GrobInternalException for a non-struct receiver. (GetProperty differs: a nil
-        // receiver there is a runtime E5201, so the two opcodes are not symmetric.)
+        // GrobInternalException for it. A nil receiver is different: it is a runtime
+        // E5201 as it is for GetProperty (R-84, D-469).
         var chunk = new Chunk();
         chunk.AddStructType(new StructTypeDescriptor("Box", ["value"]));
         byte fieldNameIdx = (byte)chunk.AddConstant(GrobValue.FromString("value"));
         byte newVal = (byte)chunk.AddConstant(GrobValue.FromInt(99));
+        byte receiverVal = (byte)chunk.AddConstant(GrobValue.FromInt(5));
 
-        // Push nil (not a struct) as the receiver, then a value, then SetProperty.
-        chunk.WriteOpCode(OpCode.Nil, 1);
+        // Push an int (not a struct) as the receiver, then a value, then SetProperty.
+        chunk.WriteOpCode(OpCode.Constant, 1); chunk.WriteByte(receiverVal, 1);
         chunk.WriteOpCode(OpCode.Constant, 1); chunk.WriteByte(newVal, 1);
         chunk.WriteOpCode(OpCode.SetProperty, 1); chunk.WriteByte(fieldNameIdx, 1);
         chunk.WriteOpCode(OpCode.Return, 1);

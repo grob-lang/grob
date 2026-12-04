@@ -465,6 +465,7 @@ ubiquity not quality. Python owns education but is dynamically typed. Grob targe
 | D-466 | December 2026 | Tooling — CI, pre-push gate | **A pull request's changed paths choose how much of CI and the pre-push gate it runs.** `tooling/change-tiers.json` names two lists and `tooling/classify-changes.ps1` applies them: tier `docs`, documents a test or tool reads (`docs/design/*.md`, `docs/wiki/**`, `docs/errors/**`, `README.md`), builds and runs every test but skips the format check, the SBOM and Sonar; tier `inert`, prose nothing reads (`docs/dev/`, `docs/prompts/`, `prompts/`, hand-offs, `.claude/`, `CLAUDE.md`, `AGENTS.md` and the like), skips the build and tests too; any other path is `full`. In CI a push to `main` is always `full`. The classifier fails open, and the required checks always report: Build & Test and Format Check skip steps, not jobs, since a matrix job skipped by a job-level `if` never reports under its legs' names. The pre-push coverage gate skips an `inert` push, classifying the whole branch from its merge base with `origin/main`. `ChangeTierTests` guards the lists against the tracked tree. Rejected: workflow-level `paths-ignore`, a filtered test subset for `docs`, `dorny/paths-filter` and a C# classifier. No error code; count unchanged at 122. |
 | D-467 | December 2026 | Compiler — bytecode emission, exception handling; Deferred Work Register | **An early exit that crosses a `finally` holding a `try`/`finally` compiles, and runs that `try` once where the copy completes.** A `return`, `break` or `continue` compiles a copy of each `finally` it crosses (D-275), and `VisitReturn` and `EmitCrossedFinallies` walked the enclosing contexts while the copy's nested `try` pushed and popped its own on the same stack, stopping the compile with E9001. Both walk a snapshot now; the push and pop are balanced, and E2207 keeps any exit inside the copy from reading the walk. Each copy of the nested `try` is a region of its own, and runs once where the copy completes. A `throw` from an early exit's copy of a `finally` reaches the same `try`'s `catch` and runs the `finally` again, which predates this and is filed as R-114. Rejected: walking the stack by index. R-81 closed. No opcode or code; count unchanged at 122. |
 | D-468 | December 2026 | Compiler — type checker; Deferred Work Register | **`exit`'s argument must be an `int`.** `CheckExitArgumentType` reports E0004 at the argument, in `input`'s wording, when its type is not assignable to `int`: `exit("s")`, `exit(nil)`, `exit(1.5)` and `exit(true)` no longer reach the VM's kind-mismatch fault. An errored argument is skipped, a wrong count in statement position is E0003 alone, and a call in value position with a wrong argument type or count reports E0004 or E0003, then E1004, and one with a valid argument, `y := exit(1)`, reports E1004 alone. By Chris's rulings an `unknown`-typed argument is accepted, so `["a"].each(x => exit(x))` still reaches the VM and stays with R-63 and R-89, and `int?` is refused like any `int` parameter, so a non-nil `int?` that ran is now E0004, while a narrowed one compiles. Refines D-110. R-92 closed. No error code; count unchanged at 122. |
+| D-469 | December 2026 | VM — member assignment; Compiler — type checker; Deferred Work Register | **Assigning a member of `nil` raises E5201, and assigning a property of a built-in type is E0204.** The VM's `SetProperty` has the `IsNil` arm `GetProperty` has, so `c := nil` then `c.x = 5` raises E5201 as a catchable `NilError` where it stopped with an internal error, and the two arms share one message. By Chris's ruling E0204 covers every built-in property, `length` and `isEmpty` of an array and of a string and `length`, `isEmpty`, `keys` and `values` of a map, by `=`, `+=` and `++`/`--`: each property resolver records its receiver and `ReportReadonlyMemberTarget` reports `'length' is a read-only property of 'T[]'` at the target's line and column, after a `readonly` root and a named type's property. A built-in property assigned through a receiver of unknown type still stops the VM; R-76 now names it. Refines D-440. R-84 and R-104 closed. No error code; count unchanged at 122. |
 
 ---
 
@@ -20328,6 +20329,90 @@ Cites D-381 (the print and exit checks), D-451 (the crash oracle) and D-110 (the
 
 ---
 
+### D-469 — Assigning a member of `nil` raises E5201, and assigning a property of a built-in type is E0204; R-84 and R-104 closed (December 2026)
+
+Area: VM — member assignment; Compiler — type checker; Deferred Work Register
+Supersedes: none
+Superseded by: none
+Refines: D-440
+
+**Decision 1 — a member assignment on `nil` raises E5201.** The VM's `SetProperty` arm has the
+`IsNil` arm that `GetProperty` has. A nil receiver raises E5201, `nil dereference: cannot access
+member on nil value`, as a `NilError` that `TryRaiseRuntimeGrobError` routes to a handler, with the
+`GrobRuntimeException` fallback where none is bound. The message is one constant the two arms
+share, so they cannot drift apart. `c := nil` then `c.x = 5` stops with `error[E5201]` at the
+assignment's line and exit code `1`, and a `try`/`catch (e: NilError)` around it resumes the
+script. A non-nil receiver that is not a struct is still a `GrobInternalException`: the checker
+should have refused it, as the arm's message says. The arm adds one `IsNil` test and no
+allocation to the opcode's path.
+
+**Decision 2 — E0204 covers every property of a built-in type.** By Chris's ruling the check is
+not limited to the two properties on R-104's row. `ReportReadonlyMemberTarget` refuses an
+assignment to `length` and `isEmpty` of an array and of a string, and to `length`, `isEmpty`, `keys`
+and `values` of a map, as D-440 refuses a named type's property: the VM computes each one, so its
+`SetProperty` has no field to write. The helper is shared by `=`, compound assignment and
+`++`/`--`, so one arm covers the three forms. Each of the three property resolvers
+(`ResolveArrayPropertyAccess`, `ResolveMapPropertyAccess` and `ResolvePrimitiveMemberPropertyAccess`)
+records the receiver in `_builtInPropertyReceivers` when it resolves the read, and the helper
+reports `'length' is a read-only property of 'T[]'`, in the form of the named-type arm, with the
+span each caller passes: the target's for `=`, the whole statement's for a compound assignment and
+`++`/`--`. Both begin at the target, so the reported line and column are the target's. An array and a map are spelled as their E1002 messages already spell them, `T[]` and
+`map<string, V>`, since the element and value types do not reach the diagnostic; a string is
+`string`. The order within the helper is a `readonly` root first, then a named type's property,
+then a built-in property, so one root cause gives one diagnostic. No new code: E0204 is the code
+Chris confirmed on D-464's pull request, and `grob-error-codes.md` widens its description.
+
+**Why the receiver is recorded when the read resolves.** The resolvers already know which member
+matched and on which receiver; the helper runs after the target is visited, so a dictionary keyed by
+node, as the other side channels are, hands it that knowledge without repeating the dispatch.
+A member the receiver lacks never reaches the dictionary, so `xs.nope = 2` stays E1002 alone, and
+`xs.first = 2`, a method name read bare, stays E1002.
+
+**Rejected alternatives.** Reporting it from the VM as a runtime error: the checker knows the
+receiver's type here, and a refusal before the script runs is the better language (D-440 chose the same for
+a named type). A new code for built-in properties: E0204 already says a value cannot be mutated and
+Chris confirmed it. Spelling the receiver as `int[]` or `map<string, int>`: the diagnostic has no
+descriptor in every shape the receiver takes, so the message would name a type it could not always
+know.
+
+**What was measured.** Through `grob run`, before the change, `c.x = 5` on nil and each of `=`,
+`+=` and `++` on `length` and `isEmpty` of an array, a string and a map, and on `keys` and `values`
+of a map, type-checked and stopped with `SetProperty on non-struct receiver of kind` Nil, Array,
+String or Map, as did `xs[0].length = 1`. `c.x += 1` and `c.x++` on nil already gave E5201, since the
+read runs first. Already refused before and unchanged: an `int` or `bool` member E1002, a `date` or
+`guid` property E0204, `xs?.length = 2` E0206, `xs.first = 2` E1002, and `readonly xs` then
+`xs.length = 2` E0204. After the change, E0204 at the assignment's first column and exit code `2`
+for a field of an array (`p.items.length = 2`), a `??` result, a parameter, a value routed through
+an anonymous struct, a compound assignment on a string and an array element's `length`; a nullable
+receiver is E0101 as before, and `xs[0] = 5` and `xs[1] += 1` on an `int[]` still run.
+
+**What is not done, and where it is recorded.** A property of a built-in type assigned through a
+receiver of unknown type still reaches the VM: `f := (p) => { p.length = 2 }` then `f([1])` stops
+with `SetProperty on non-struct receiver of kind Array`, measured after this change. That is a
+member assignment on a value of unknown type, R-76's question, and its row now names the case.
+A member assignment on a function value is R-67's.
+
+**Tests.** `TypeCheckerBuiltInPropertyAssignTests` asserts one E0204 with its line and column for
+`=` on an array's and a string's and a map's `length`, an array's and a string's `isEmpty`, a map's
+`keys` and `values` and an array element's `length`, for `+=` and `++`, and for a `readonly`
+binding, where the readonly message wins; with guards that an unknown member is E1002 only and the reads and an element store stay valid. `BuiltInPropertyAssignmentTests` runs the
+reproducers and a map case to E0204 at 2:1 and exit code `2`, and a read of each property to its
+value. `SetProperty_NilReceiver_ThrowsGrobRuntimeException_WithE5201` pins the code, line and
+message, `Catch_NilError_SetPropertyOnNil_CatchesAndResumes` pins the routing, and
+`NilMemberAssignmentTests` runs the reproducer to E5201 at its line with exit code `1` and no E9001,
+and under a `try`/`catch`. `SetProperty_NonNilNonStructReceiver_ThrowsInternalException` keeps the
+guard for the receivers that are neither, now with an `int`.
+
+**Spec edits in this commit.** `grob-error-codes.md`: E0204's description and source decision name
+the built-in properties, with an updated line in the footer; no title changed and the count is
+unchanged at 122. `grob-open-questions.md`: R-84 and R-104 closed and R-76 extended.
+
+Cites D-440 (named-type properties, E0204), D-464 (the pull request where Chris confirmed E0204),
+D-291 (deep immutability), D-451 and D-453 (the oracle), D-420 (the register) and D-308 (no new
+code).
+
+---
+
 
 ## Post-MVP Decisions
 
@@ -20557,7 +20642,13 @@ _(Full detail in `grob-vm-architecture.md`)_
 ---
 
 _This document is the authoritative decisions record for Grob._
-_December 2026 — D-468 added, with a source change. **`exit`'s argument must be an `int`**: any other known type is E0004_
+_December 2026 — D-469 added, with a source change. **Assigning a member of `nil` raises E5201, and assigning a_
+_property of a built-in type is E0204**: the VM's `SetProperty` has `GetProperty`'s `IsNil` arm, so `c.x = 5` on_
+_`nil` is a catchable `NilError`, and by Chris's ruling `length` and `isEmpty` of an array and a string and `length`,_
+_`isEmpty`, `keys` and `values` of a map are refused with E0204 by `=`, `+=` and `++`/`--`. A built-in property_
+_assigned through a receiver of unknown type still stops the VM, recorded on R-76. R-84 and R-104 closed. Count_
+_unchanged at 122._
+_Previous: December 2026 — D-468 added, with a source change. **`exit`'s argument must be an `int`**: any other known type is E0004_
 _at the argument, so `exit("s")`, `exit(nil)`, `exit(1.5)` and `exit(true)` no longer stop in the VM with a kind_
 _mismatch. By Chris's rulings an `unknown`-typed argument is accepted, and stays with R-63 and R-89 where it_
 _reaches the VM, and `int?` is refused like any `int` parameter, a narrowed one excepted. R-92 closed. Refines D-110._
