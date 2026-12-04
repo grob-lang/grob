@@ -145,10 +145,20 @@ public sealed class TypeCheckerConstantFoldTests {
     [Fact]
     public void ReaderOfAConstRefusedForItsAnnotation_IsNotFolded() {
         DiagnosticBag bag = TypeCheckSource("const zero: string := 0\nconst x := 1 / zero\n");
-        Assert.DoesNotContain(bag.Errors, d => d.Code == "E0207");
-        Diagnostic first = bag.Errors.First();
-        Assert.Equal("E0001", first.Code);
-        Assert.Equal((1, 23), (first.Range.Start.Line, first.Range.Start.Column));
+        // The refused annotation is the only diagnostic: `1 / zero` adds no E0207.
+        Diagnostic d = Assert.Single(bag.Errors);
+        Assert.Equal("E0001", d.Code);
+        Assert.Equal((1, 23), (d.Range.Start.Line, d.Range.Start.Column));
+    }
+
+    // A const whose initialiser has a type error gives its readers no value either, so a
+    // fault its value would expose in a reader is not reported (PR #296 review).
+    [Fact]
+    public void ReaderOfAConstWithATypeErrorInItsValue_IsNotFolded() {
+        DiagnosticBag bag = TypeCheckSource("const gate := 1 == \"x\"\nconst x := gate || 1 / 0 > 0\n");
+        Diagnostic d = Assert.Single(bag.Errors);
+        Assert.Equal("E0002", d.Code);
+        Assert.Equal((1, 15), (d.Range.Start.Line, d.Range.Start.Column));
     }
 
     [Fact]

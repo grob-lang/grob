@@ -20701,9 +20701,11 @@ The faults are the ones the same operation raises at run time:
 - a `float` divided or taken modulo by `0.0` or `-0.0` (E5004, E5005). This is the first
   sibling: D-273 and D-278 make these throw at run time, but the fold returned Infinity or NaN.
 
-A `const` that reads one whose fold faulted, or one refused for its annotation, is not folded and
-reports nothing more; a fault of its own beside that reader, as in `a + (2 / 0)`, is a second
-cause and is reported (PR #296 review). The message
+A `const` that reads one with any diagnostic of its own (a fold that faulted, a type error in
+its value or a refused annotation) is not folded through that reader and reports nothing more.
+Beside the reader, under an operator that evaluates both operands, a fault of its own, as in
+`a + (2 / 0)`, is a second cause and is reported; `&&` and `||` do not fold their right operand
+when the left one did not fold, since whether it would run is unknown (PR #296 review). The message
 names the `const` and the fault: `The value of 'const x' cannot be computed at compile time:
 integer division by zero.`
 

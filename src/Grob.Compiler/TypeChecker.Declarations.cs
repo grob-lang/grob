@@ -535,6 +535,10 @@ public sealed partial class TypeChecker {
 
     /// <inheritdoc/>
     public override GrobType VisitConstDecl(ConstDecl node) {
+        // An error anywhere in the declaration, its value's or its binding's, keeps its folded
+        // value out of the cache its readers fold from (D-473). Only errors count: a warning
+        // does not stop compilation, so a reader of the constant must still be folded here.
+        int errorsBefore = _diagnostics.Errors.Count();
         GrobType initType = Visit(node.Value);
         // D-289: enforce that the RHS is a compile-time constant expression.
         // Catching this here produces a proper diagnostic instead of a
@@ -546,9 +550,8 @@ public sealed partial class TypeChecker {
               + "Change the binding to 'readonly' if a runtime value is needed.",
                 node.Value.Range);
         }
-        int diagnosticsBeforeBinding = _diagnostics.Count;
         GrobType symbolType = ResolveBinding(node.AnnotatedType, initType, node.Value.Range);
-        if (constantForm) FoldConstDecl(node, accepted: _diagnostics.Count == diagnosticsBeforeBinding);
+        if (constantForm) FoldConstDecl(node, accepted: _diagnostics.Errors.Count() == errorsBefore);
         // const has no pass-1 provisional entry, so FinalizeTopLevelBinding both detects
         // collisions with prior real entries and registers the symbol as real (D-324).
         FinalizeTopLevelBinding(node.Name, symbolType, node.Range.Start, node, node.Range);
@@ -559,8 +562,9 @@ public sealed partial class TypeChecker {
     /// Folds a <c>const</c> of constant form with the folder the compiler inlines it with, so
     /// a fold that faults is E0207 at the operation that faults rather than an internal error
     /// in the compiler (D-473). The value is cached for the constants that read this one only
-    /// when the binding is <paramref name="accepted"/>: a fault, or a constant refused for its
-    /// annotation, caches nothing, so a reader does not fold and reports no second diagnostic.
+    /// when the declaration is <paramref name="accepted"/>, with no error in its value or its
+    /// binding: a fault, a type error in the value or a refused annotation caches nothing,
+    /// so a reader does not fold and reports no second diagnostic.
     /// A fold the folder cannot evaluate, one whose operands a type error already covers,
     /// reports nothing here.
     /// </summary>
