@@ -1267,7 +1267,7 @@ _table of `grob-decisions-log.md`. The full rationale is preserved here._
 
 ---
 
-_Document updated December 2026 — D-471. **R-67 closed**: a member call, a property read, an optional-chain member_
+_Document updated December 2026 — D-471. **R-67 closed**: a member call, a property read, an optional-chain read or call_
 _and a member assignment on a function-typed binding, parameter, field or lambda binding are E1002 at the_
 _receiver. **R-82 extended**: a declared function used as a value, `h := g` then `h.frobnicate(1)` and_
 _`addOne.length`, still stops the VM until R-82 types it, and its done-when names both._
