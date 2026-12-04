@@ -506,6 +506,108 @@ public sealed class VirtualMachineFinallyTests {
     // where the compiler put it — whatever the throw left above that slot.
     // -----------------------------------------------------------------------
 
+    // -----------------------------------------------------------------------
+    // R-114 (D-472): a throw from a stretch an early exit has already left,
+    // TryRegion.ExitRanges, is not that region's to catch or to run its finally
+    // for; it moves on to the regions further out.
+    // -----------------------------------------------------------------------
+
+    /// <summary>Seeds a global counter at 0 and returns its name's constant index.</summary>
+    private static int SeedCounter(Chunk chunk, string name) {
+        int nameIdx = chunk.AddConstant(GrobValue.FromString(name));
+        EmitConstant(chunk, GrobValue.FromInt(0), 1);
+        chunk.WriteOpCode(OpCode.DefineGlobal, 1); chunk.WriteByte((byte)nameIdx, 1);
+        return nameIdx;
+    }
+
+    [Fact]
+    public void ExitRange_ThrowInIt_SkipsItsRegionsCatchAndTheOuterCatchRuns() {
+        // try { try { <exit copy: throw> } catch a { inner += 1 } } catch b { outer += 1 }
+        var script = new Chunk();
+        byte typeIdx = script.AddStructType(new StructTypeDescriptor("RuntimeError", ["message"]));
+        int innerName = SeedCounter(script, "inner");
+        int outerName = SeedCounter(script, "outer");
+
+        int outerIndex = script.AddTryRegion();
+        script.WriteOpCode(OpCode.TryBegin, 2); script.WriteByte((byte)outerIndex, 2);
+        int outerStart = script.Count;
+
+        int innerIndex = script.AddTryRegion();
+        script.WriteOpCode(OpCode.TryBegin, 3); script.WriteByte((byte)innerIndex, 3);
+        int innerStart = script.Count;
+        int copyStart = script.Count;
+        EmitThrow(script, typeIdx, "x", 4);
+        int copyEnd = script.Count;
+        int innerEnd = script.Count;
+        script.WriteOpCode(OpCode.Jump, 5);
+        int innerJump = script.Count;
+        script.WriteByte(0xFF, 5); script.WriteByte(0xFF, 5);
+        int innerHandler = script.Count;
+        EmitIncrementGlobalCounter(script, innerName, 6);
+        script.WriteOpCode(OpCode.Pop, 6);
+        PatchJump16(script, innerJump);
+        int innerTryEnd = script.Count;
+        script.WriteOpCode(OpCode.TryEnd, 7);
+
+        int outerEnd = script.Count;
+        script.WriteOpCode(OpCode.Jump, 8);
+        int outerJump = script.Count;
+        script.WriteByte(0xFF, 8); script.WriteByte(0xFF, 8);
+        int outerHandler = script.Count;
+        EmitIncrementGlobalCounter(script, outerName, 9);
+        script.WriteOpCode(OpCode.Pop, 9);
+        PatchJump16(script, outerJump);
+        int outerTryEnd = script.Count;
+        script.WriteOpCode(OpCode.TryEnd, 10);
+        script.WriteOpCode(OpCode.Return, 10);
+
+        script.SetTryRegion(innerIndex, new TryRegion(innerStart, innerEnd,
+            [new CatchHandler([], IsCatchAll: true, innerHandler, BindingSlot: 0)], FinallyOffset: -1, BaseSlot: 0,
+            TryEndOffset: innerTryEnd) { ExitRanges = [new TryExitRange(copyStart, copyEnd)] });
+        script.SetTryRegion(outerIndex, new TryRegion(outerStart, outerEnd,
+            [new CatchHandler([], IsCatchAll: true, outerHandler, BindingSlot: 0)], FinallyOffset: -1, BaseSlot: 0,
+            TryEndOffset: outerTryEnd));
+
+        var (vm, _) = NewVm();
+        vm.Run(script);
+
+        Assert.Equal(0L, vm.Globals["inner"].AsInt());
+        Assert.Equal(1L, vm.Globals["outer"].AsInt());
+    }
+
+    [Fact]
+    public void ExitRange_ThrowInIt_DoesNotRunItsRegionsFinallyAgain() {
+        // try { <exit copy: ran += 1; throw> } finally { ran += 1 } — the copy is the
+        // finally's one run, so the throw leaves with ran == 1.
+        var script = new Chunk();
+        byte typeIdx = script.AddStructType(new StructTypeDescriptor("RuntimeError", ["message"]));
+        int ranName = SeedCounter(script, "ran");
+
+        int regionIndex = script.AddTryRegion();
+        script.WriteOpCode(OpCode.TryBegin, 2); script.WriteByte((byte)regionIndex, 2);
+        int startOffset = script.Count;
+        int copyStart = script.Count;
+        EmitIncrementGlobalCounter(script, ranName, 3);
+        EmitThrow(script, typeIdx, "x", 3);
+        int copyEnd = script.Count;
+        int endOffset = script.Count;
+        int finallyOffset = script.Count;
+        EmitIncrementGlobalCounter(script, ranName, 4);
+        int tryEndOffset = script.Count;
+        script.WriteOpCode(OpCode.TryEnd, 5);
+        script.WriteOpCode(OpCode.Return, 5);
+
+        script.SetTryRegion(regionIndex, new TryRegion(startOffset, endOffset, [], finallyOffset, BaseSlot: 0,
+            TryEndOffset: tryEndOffset) { ExitRanges = [new TryExitRange(copyStart, copyEnd)] });
+
+        var (vm, _) = NewVm();
+        GrobRuntimeException ex = Assert.Throws<GrobRuntimeException>(() => vm.Run(script));
+
+        Assert.Equal(ErrorCatalog.E5904.Code, ex.Code);
+        Assert.Equal(3, ex.Line);
+        Assert.Equal(1L, vm.Globals["ran"].AsInt());
+    }
+
     private static void EmitConstant(Chunk chunk, GrobValue value, int line) {
         int index = chunk.AddConstant(value);
         chunk.WriteOpCode(OpCode.Constant, line); chunk.WriteByte((byte)index, line);

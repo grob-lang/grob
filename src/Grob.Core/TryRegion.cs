@@ -38,4 +38,23 @@ namespace Grob.Core;
 /// </param>
 public sealed record TryRegion(
     int StartOffset, int EndOffset, IReadOnlyList<CatchHandler> Handlers, int FinallyOffset, int BaseSlot,
-    int TryEndOffset);
+    int TryEndOffset) {
+    /// <summary>
+    /// The stretches of this region's offsets that an early exit has already left (R-114,
+    /// D-472): a throw from one of them is not this region's to catch or to run its
+    /// <c>finally</c> for. Empty when no <c>return</c>, <c>break</c> or <c>continue</c>
+    /// crosses the region.
+    /// </summary>
+    public IReadOnlyList<TryExitRange> ExitRanges { get; init; } = [];
+
+    /// <summary>
+    /// Returns <see langword="true"/> when <paramref name="ip"/> lies in one of
+    /// <see cref="ExitRanges"/>, so a throw there has left this region.
+    /// </summary>
+    public bool HasExited(int ip) {
+        for (int i = 0; i < ExitRanges.Count; i++) {
+            if (ExitRanges[i].Contains(ip)) return true;
+        }
+        return false;
+    }
+}

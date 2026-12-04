@@ -2622,7 +2622,10 @@ blocks — consistent with C# `Environment.Exit` and Java `System.exit`.
 
 **Exception inside `finally`.** If a `finally` block itself throws, the new
 exception replaces any in-flight exception from the try or catch. The
-original exception is lost. Exception chaining (Python-style `cause` /
+original exception is lost. The same holds when the `finally` runs for an
+early `return`, `break` or `continue`: the new exception replaces the
+transfer, and leaves the `try` without reaching that `try`'s own catch
+clauses or running its `finally` again (D-472). Exception chaining (Python-style `cause` /
 `__context__`) is not part of v1. Scripts that must preserve the original
 exception should wrap the cleanup work in its own try/catch:
 

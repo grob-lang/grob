@@ -2025,7 +2025,10 @@ public sealed class VirtualMachine : IVmCallHost {
     /// <paramref name="cursorStart"/> (and, when <paramref name="lowerStart"/> ≥ 0, at or
     /// above it — the bounded-finally floor), or null when none remain. Containment upper
     /// bound is the finally offset when the region has a finally, else the catch-matching end
-    /// offset. Ordered by descending start offset so the caller walks innermost to outermost.
+    /// offset. A region whose <see cref="TryRegion.ExitRanges"/> hold <paramref name="ip"/> is
+    /// skipped: an early exit has already left it, so it neither catches the throw nor runs
+    /// its finally again (R-114, D-472). Ordered by descending start offset so the caller
+    /// walks innermost to outermost.
     /// </summary>
     private static TryRegion? InnermostRegionBelow(Chunk chunk, int ip, int cursorStart, int lowerStart) {
         TryRegion? best = null;
@@ -2035,6 +2038,7 @@ public sealed class VirtualMachine : IVmCallHost {
             if (r.StartOffset > ip || ip > upper) continue;              // not within the construct
             if (r.StartOffset >= cursorStart) continue;                  // not strictly inner to cursor
             if (lowerStart >= 0 && r.StartOffset < lowerStart) continue; // below the finally boundary
+            if (r.HasExited(ip)) continue;                               // an early exit has left it (D-472)
             if (best is null || r.StartOffset > best.StartOffset) best = r;
         }
         return best;
