@@ -79,6 +79,24 @@ runtime or standard-library logic lives in a script; anything a test should meas
 in a .NET project, where it stays in scope. The scripts remain in scope for SonarCloud's issue
 detection.
 
+### `bench/**`
+
+**Reason:** the BenchmarkDotNet harness, `bench/Grob.Benchmarks`: the compile, VM and
+attribution benchmarks and the stability runner. It is a measuring instrument, not shipped
+code. No test project references it, so coverlet never instruments it, but it is in
+`Grob.slnx` and SonarCloud analyses its sources, so without the exclusion every line would
+count as uncovered.
+
+**How it is tested:** by running it. `.github/workflows/benchmark.yml` builds and runs every
+benchmark on demand, and the D-313 regression gate, `tooling/Grob.BenchCheck`, reads the
+results against the committed baselines and fails the run on a breach. The gate's own logic
+lives in `Grob.BenchCheck`, outside `bench/`, and `Grob.BenchCheck.Tests` covers it, so it
+stays in scope.
+
+**Scope limit:** the exclusion covers `bench/` only. A benchmark measures Grob code; it never
+holds any. Logic that decides whether a benchmark run passes belongs in `Grob.BenchCheck`,
+where coverage measures it. The harness remains in scope for SonarCloud's issue detection.
+
 ---
 
 ## What is _not_ excluded
@@ -133,7 +151,9 @@ patterns must be passed as `/d:` arguments to `dotnet sonarscanner begin`:
 ```
 
 The PowerShell exclusion has no `[ExcludeFromCodeCoverage]` counterpart: the attribute is a
-.NET one, and coverlet never instruments a script.
+.NET one, and coverlet never instruments a script. The `bench/**` exclusion has none either:
+the workflow's coverlet `ExcludeByFile` setting also lists `**/bench/**`, alongside the two
+`Program.cs` files.
 
 `sonar.coverage.exclusions` removes the files from coverage measurement only —
 they remain in scope for issue detection, code smells, and duplication analysis.
