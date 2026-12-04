@@ -15,8 +15,44 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # Change tiers (D-466): full runs everything; docs (only documents a test or
+  # tool reads changed) builds and tests but skips formatting, the SBOM and
+  # Sonar; inert (only prose nothing reads changed) skips the build too. A
+  # push to main is always full. tooling/change-tiers.json holds the lists.
+  classify:
+    name: Classify changes
+    runs-on: ubuntu-latest
+    outputs:
+      tier: ${{ steps.classify.outputs.tier }}
+
+    steps:
+      - name: Harden runner
+        uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
+        with:
+          egress-policy: audit
+
+      # Depth 2 holds the pull request's merge commit and its first parent.
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+
+      - name: Classify
+        id: classify
+        uses: ./.github/actions/classify-changes
+
+  # The required checks are this matrix's two legs and Format Check. A job
+  # skipped by a job-level `if` never expands its matrix, so the legs would
+  # never report under their required names and the pull request would wait
+  # for them forever. These jobs therefore always run and skip their steps.
+  # `!cancelled()` keeps them running if the classify job fails, and every
+  # step tests the tier negatively, so an empty tier runs the step: the gate
+  # fails open.
   build-and-test:
     name: Build & Test
+    needs: classify
+    if: ${{ !cancelled() }}
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
@@ -32,12 +68,18 @@ jobs:
         with:
           egress-policy: audit
 
+      - name: Skip for an inert change
+        if: needs.classify.outputs.tier == 'inert'
+        run: echo "Only files no build step reads changed (D-466); the build and tests are skipped."
+
       - name: Checkout
+        if: needs.classify.outputs.tier != 'inert'
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
       - name: Setup .NET
+        if: needs.classify.outputs.tier != 'inert'
         uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           global-json-file: global.json
@@ -46,16 +88,19 @@ jobs:
       # restore exactly, so an unexpected transitive change fails here rather
       # than resolving silently.
       - name: Restore dependencies
+        if: needs.classify.outputs.tier != 'inert'
         run: dotnet restore --locked-mode
 
       - name: Build
+        if: needs.classify.outputs.tier != 'inert'
         run: dotnet build --no-restore --configuration Release
 
       - name: Test
+        if: needs.classify.outputs.tier != 'inert'
         run: dotnet test --no-build --configuration Release --verbosity normal --logger "trx;LogFileName=results.trx"
 
       - name: Upload test results
-        if: always()
+        if: always() && needs.classify.outputs.tier != 'inert'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: test-results-${{ matrix.os }}
@@ -64,6 +109,8 @@ jobs:
 
   format-check:
     name: Format Check
+    needs: classify
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
 
     steps:
@@ -72,21 +119,31 @@ jobs:
         with:
           egress-policy: audit
 
+      - name: Skip for a docs or inert change
+        if: needs.classify.outputs.tier == 'docs' || needs.classify.outputs.tier == 'inert'
+        run: echo "No C# file changed (D-466); the format check is skipped."
+
       - name: Checkout
+        if: needs.classify.outputs.tier != 'docs' && needs.classify.outputs.tier != 'inert'
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
       - name: Setup .NET
+        if: needs.classify.outputs.tier != 'docs' && needs.classify.outputs.tier != 'inert'
         uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           global-json-file: global.json
 
       - name: Check formatting
+        if: needs.classify.outputs.tier != 'docs' && needs.classify.outputs.tier != 'inert'
         run: dotnet format --verify-no-changes --verbosity diagnostic
 
+  # Not a required check, so a job-level skip is safe here.
   sbom:
     name: SBOM (CycloneDX)
+    needs: classify
+    if: ${{ !cancelled() && needs.classify.outputs.tier != 'docs' && needs.classify.outputs.tier != 'inert' }}
     runs-on: ubuntu-latest
 
     steps:

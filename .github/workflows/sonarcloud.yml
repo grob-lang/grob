@@ -16,8 +16,37 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # Change tiers (D-466): Sonar analyses C#, so a pull request that changes no
+  # code (tier docs or inert) skips the scan. A push to main is always full,
+  # which keeps the main branch's analysis whole. The gate fails open: an
+  # empty tier, from a failed classify job, runs the scan.
+  classify:
+    name: Classify changes
+    runs-on: ubuntu-latest
+    outputs:
+      tier: ${{ steps.classify.outputs.tier }}
+
+    steps:
+      - name: Harden runner
+        uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
+        with:
+          egress-policy: audit
+
+      # Depth 2 holds the pull request's merge commit and its first parent.
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+
+      - name: Classify
+        id: classify
+        uses: ./.github/actions/classify-changes
+
   sonarcloud:
     name: SonarCloud
+    needs: classify
+    if: ${{ !cancelled() && needs.classify.outputs.tier != 'docs' && needs.classify.outputs.tier != 'inert' }}
     runs-on: ubuntu-latest
 
     steps:
