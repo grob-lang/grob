@@ -87,15 +87,21 @@ not yet built (`fs`, `json`, `csv`, `process`) or a plugin namespace is excused 
 D-430 Decision 3 and needs no marker. A block that fails for another reason, such as
 a `param` declaration before Sprint 10, carries `blocked-by=` its row.
 
-**A placeholder cannot outlive its feature.** The gate fails a placeholder page none
-of whose blocks is excused or blocked: what it waits for has landed, so the lesson is
-due. The change that writes the lesson removes `status: placeholder` and closes the
+**A placeholder cannot outlive its feature.** The gate fails a placeholder page that
+has blocks but none excused or blocked: what it waits for has landed, so the lesson is
+due. It also fails a placeholder page with no block, which would otherwise escape that
+check. The change that writes the lesson removes `status: placeholder` and closes the
 row.
 
 **The one exception** is a lesson whose subject is not Grob source: the tooling
-lesson teaches `grob check`, `grob fmt` and `grob new`, which a `grob` block cannot
-exercise. Its page has the front matter and the paragraph but no block, and its row's
-owner, Sprint 12, carries the lesson in its completion criterion.
+lesson, `path/15-tooling.md`, teaches `grob check`, `grob fmt` and `grob new`, which a
+`grob` block cannot exercise. Its page has the front matter and the paragraph but no
+block. The guard names it in a closed list, the only placeholder allowed to hold no
+block, and its row's owner, Sprint 12, carries the lesson in its completion criterion.
+
+**The agent track has no placeholder pages.** Its pages are written pages under §3.1.
+A translation pair or idiom that needs an unbuilt module is not written until the
+module lands; the module's row, R-115, R-116 or R-117, carries it with the lesson.
 
 No placeholder prose describes the feature as if it exists.
 
@@ -206,10 +212,10 @@ Three pages, written for a harness reading them into context:
   an agent will reach for, why it is not Grob and the Grob form. `:=` not `var`, no
   semicolons, `select`/`case` not `switch` statements, no multiple returns.
 - **`translations.md`.** Short PowerShell and Python scripts beside their Grob
-  equivalents. A pair that needs an unbuilt module is a placeholder block under §3.2.
+  equivalents. A pair that needs an unbuilt module waits for it (§3.2).
 
 The agent track carries no Sparky, no encouragement and no narrative. It states and
-shows. Its pages follow §3.2 like every other page.
+shows. Its pages are written pages: no excused and no `blocked-by` block (§3.1).
 
 -----
 
@@ -255,9 +261,12 @@ R-122 is the increment that makes these rules enforceable:
 - the public-samples gate reads every Markdown file under `docs/learn/`;
 - `docs/learn/**` joins the `docs` tier in `tooling/change-tiers.json` (D-466), so a
   lesson edit runs the build and tests;
-- a guard fails a placeholder page none of whose blocks is excused or blocked, a
-  placeholder page with no `waits-for` or one naming a row that is not open, and a
-  written page carrying an excused or `blocked-by` block.
+- a guard fails a placeholder page that has blocks but none excused or blocked; a
+  placeholder page with no block, save the tooling lesson, the one entry in the
+  guard's closed list; a placeholder page with no `waits-for` or one naming a row
+  that is not open; and a written page carrying an excused or `blocked-by` block;
+- tests show the tooling placeholder passing with no block while any other
+  placeholder with no block, or with blocks that all run, fails.
 
 -----
 
