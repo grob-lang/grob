@@ -235,38 +235,126 @@ public sealed class CompilerOptionalChainCallTests {
     // -----------------------------------------------------------------------
     // The primitive-rewrite boundary (CodeRabbit, PR #184).
     //
-    // D-400 rests on the invariant that CallExpr.ResolvedPrimitiveNativeName is
-    // only ever populated for a statically NON-nullable primitive receiver:
-    // the catalogue's primitive surface is keyed by GrobType.String/Int/Float/Bool, never
-    // their Nullable* variants. A nullable primitive receiver therefore takes the
-    // generic guarded tail, not EmitPrimitiveMemberCall — which is why the D-400
-    // guard covers s?.upper() without a primitive-specific arm. Pin it here so a
-    // future registry change that keys a Nullable* variant cannot silently route
-    // a nullable receiver around the guard.
+    // D-470 reverses the D-400/D-403 invariant that a nullable primitive receiver
+    // never takes the primitive rewrite. A primitive has no run-time property table
+    // (D-066), so GetProperty on a non-nil string? faulted the VM (R-66). The rewrite
+    // is kept and wrapped in one nil guard: the native is pushed first (the VM calls
+    // the callee pushed first, so it sits under the receiver), then the receiver, then
+    // IsNil/JumpIfTrue; the nil path discards the native, the receiver and the test
+    // bool with PopN 3 and pushes nil.
     // -----------------------------------------------------------------------
 
     [Fact]
-    public void NullablePrimitiveOptionalCall_TakesGuardedPathNotPrimitiveRewrite() {
+    public void NullablePrimitiveOptionalCall_EmitsGuardedPrimitiveRewrite() {
         Chunk chunk = CompileSource("""
             s: string? := nil
             print(s?.upper())
             """);
 
-        // The primitive rewrite would add a "string.upper" qualified-native
-        // constant and emit an unguarded GetGlobal/Call pair. It must not fire.
-        Assert.Equal(["s", "upper"], StringConstants(chunk));
+        Assert.Equal(["s", "string.upper"], StringConstants(chunk));
+
+        Instr[] expected = [
+            new(0, OpCode.Nil, 0, 1),           // s := nil
+            new(1, OpCode.DefineGlobal, 0, 1),  // -> "s"
+            new(3, OpCode.GetGlobal, 1, 2),     // callee, pushed first: "string.upper"
+            new(5, OpCode.GetGlobal, 0, 2),     // receiver
+            new(7, OpCode.IsNil, 0, 2),
+            new(8, OpCode.JumpIfTrue, 6, 2),    // -> offset 17 (nil path)
+            new(11, OpCode.Pop, 0, 2),          // pop false
+            new(12, OpCode.Call, 1, 2),         // the receiver is the only argument
+            new(14, OpCode.Jump, 3, 2),         // -> offset 20 (skip nil path)
+            new(17, OpCode.PopN, 3, 2),         // native, nil receiver and true
+            new(19, OpCode.Nil, 0, 2),          // nil is the result
+            new(20, OpCode.Print, 0, 2),
+            new(21, OpCode.Return, 0, 2),
+        ];
+
+        List<Instr> actual = Decode(chunk);
+        Assert.Equal(expected, actual);
+        Assert.Equal(
+            [
+                (OpCode.JumpIfTrue, 17),  // nil path
+                (OpCode.Jump, 20),        // Print
+            ],
+            ResolveJumpTargets(actual));
+    }
+
+    [Fact]
+    public void NullablePrimitiveOptionalCall_ArgumentsSitOnlyOnTheNonNilPath() {
+        Chunk chunk = CompileSource("""
+            s: string? := nil
+            print(s?.padLeft(5))
+            """);
 
         List<Instr> instrs = Decode(chunk);
-        Assert.Equal(2, instrs.Count(i => i.Op == OpCode.IsNil));
-        Assert.Equal(2, instrs.Count(i => i.Op == OpCode.JumpIfTrue));
+        int guardIdx = instrs.FindIndex(i => i.Op == OpCode.JumpIfTrue);
+        int nilPathIdx = instrs.FindIndex(i => i.Op == OpCode.PopN);
+        int[] argumentIdxs = instrs.Select((i, idx) => (i, idx))
+            .Where(p => p.i.Op == OpCode.Constant)
+            .Select(p => p.idx)
+            .ToArray();
 
-        // Byte-for-byte the same guarded shape the array receiver gets: the
-        // emission is receiver-type-agnostic (D-400).
-        Assert.Equal(
-            Decode(CompileSource("""
-                xs: int[]? := nil
-                print(xs?.first())
-                """)).Select(i => (i.Offset, i.Op, i.Arg, i.Line)),
-            instrs.Select(i => (i.Offset, i.Op, i.Arg, i.Line)));
+        // The count and the default fill are both emitted between the guard and the
+        // nil path, never before the guard.
+        Assert.Equal(2, argumentIdxs.Length);
+        Assert.All(argumentIdxs, idx => Assert.InRange(idx, guardIdx + 1, nilPathIdx - 1));
+        // The receiver plus the two bound slots (the count and the filled pad character).
+        Assert.Equal(3, instrs.Single(i => i.Op == OpCode.Call).Arg);
+    }
+
+    [Fact]
+    public void NonNullablePrimitiveOptionalCall_AlsoCarriesTheGuard() {
+        // D-470: the guard keys on '?.', not on the receiver's nullability, matching a
+        // struct receiver's '?.'. For a non-nullable string the guard never fires; the
+        // pin is the shape, so a later change that drops it is a decision, not a drift.
+        Chunk chunk = CompileSource("""
+            s: string := "ab"
+            print(s?.upper())
+            """);
+
+        List<Instr> instrs = Decode(chunk);
+        Assert.Single(instrs, i => i.Op == OpCode.IsNil);
+        Assert.Single(instrs, i => i.Op == OpCode.JumpIfTrue);
+        Assert.Single(instrs, i => i.Op == OpCode.PopN);
+    }
+
+    [Fact]
+    public void NonOptionalPrimitiveCall_CarriesNoGuard() {
+        Chunk chunk = CompileSource("""
+            s: string := "ab"
+            print(s.upper())
+            """);
+
+        List<Instr> instrs = Decode(chunk);
+        Assert.DoesNotContain(instrs, i => i.Op == OpCode.IsNil);
+        Assert.DoesNotContain(instrs, i => i.Op == OpCode.JumpIfTrue);
+    }
+
+    [Fact]
+    public void NullablePrimitiveOptionalProperty_EmitsGuardedPrimitiveRewrite() {
+        Chunk chunk = CompileSource("""
+            s: string? := nil
+            print(s?.length)
+            """);
+
+        Assert.Equal(["s", "string.length"], StringConstants(chunk));
+
+        Instr[] expected = [
+            new(0, OpCode.Nil, 0, 1),
+            new(1, OpCode.DefineGlobal, 0, 1),
+            new(3, OpCode.GetGlobal, 1, 2),     // callee, pushed first: "string.length"
+            new(5, OpCode.GetGlobal, 0, 2),     // receiver
+            new(7, OpCode.IsNil, 0, 2),
+            new(8, OpCode.JumpIfTrue, 6, 2),
+            new(11, OpCode.Pop, 0, 2),
+            new(12, OpCode.Call, 1, 2),
+            new(14, OpCode.Jump, 3, 2),
+            new(17, OpCode.PopN, 3, 2),
+            new(19, OpCode.Nil, 0, 2),
+            new(20, OpCode.Print, 0, 2),
+            new(21, OpCode.Return, 0, 2),
+        ];
+
+        Assert.Equal(expected, Decode(chunk));
     }
 }
