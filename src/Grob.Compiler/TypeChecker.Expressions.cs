@@ -3854,12 +3854,14 @@ public sealed partial class TypeChecker {
             LambdaBody body, GrobType bodyType, List<LambdaReturn> returned) {
         if (body is LambdaExpressionBody exprBody) {
             FunctionTypeDescriptor? descriptor = ExpressionDescriptor(exprBody.Expression);
-            return (bodyType, descriptor, [new LambdaReturn(bodyType, descriptor, Value: exprBody.Expression)]);
+            return (bodyType, descriptor,
+                [new LambdaReturn(bodyType, descriptor, ResultIdentity(exprBody.Expression, bodyType), exprBody.Expression)]);
         }
         var results = new List<LambdaReturn>(returned);
         switch (body) {
             case LambdaBlockBody { Block.Statements: [.., ExpressionStmt last] }:
-                results.Add(new LambdaReturn(bodyType, ExpressionDescriptor(last.Expression), Value: last.Expression));
+                results.Add(new LambdaReturn(
+                    bodyType, ExpressionDescriptor(last.Expression), ResultIdentity(last.Expression, bodyType), last.Expression));
                 break;
             case LambdaBlockBody { Block.Statements: [.., AstNode last] } when AlwaysLeaves(last):
                 if (last is not ReturnStmt) bodyType = AgreedReturnKind(returned) ?? bodyType;

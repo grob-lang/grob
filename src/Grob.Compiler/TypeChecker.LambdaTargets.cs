@@ -30,18 +30,29 @@ public sealed partial class TypeChecker {
     /// <summary>
     /// Takes an array literal written at a site typed as an array of functions as that array:
     /// each lambda element adopts the element function type, and when every element then has
-    /// it, the literal's descriptor carries that shape. Any other value, or a literal with an
-    /// element of another shape, is left as it was, to be compared invariantly (D-351).
+    /// it, the literal's descriptor carries that shape. An array of arrays takes the inner
+    /// type the same way, literal by literal, so <c>[[() =&gt; 1]]</c> fits
+    /// <c>(fn(): float)[][]</c>. Any other value, or a literal with an element of another
+    /// shape, is left as it was, to be compared invariantly (D-351).
     /// </summary>
     private void AdoptArrayLiteralTarget(Expression value, ArrayTypeDescriptor? target) {
-        if (target?.ElementFunctionDescriptor is not { } shape ||
-                Ungrouped(value) is not ArrayLiteralExpr literal ||
-                !_arrayLiteralDescriptors.TryGetValue(literal, out ArrayTypeDescriptor? own) ||
-                !literal.Elements.All(element => shape.Equals(DescriptorAtSite(element, shape)))) {
+        if (target is null || Ungrouped(value) is not ArrayLiteralExpr literal ||
+                !_arrayLiteralDescriptors.TryGetValue(literal, out ArrayTypeDescriptor? own)) {
             return;
         }
-        _arrayLiteralDescriptors[literal] = new ArrayTypeDescriptor(
-            own.ElementKind, own.ElementNamedTypeName, own.ElementArrayDescriptor, shape);
+        if (target.ElementFunctionDescriptor is { } shape) {
+            if (literal.Elements.All(element => shape.Equals(DescriptorAtSite(element, shape)))) {
+                _arrayLiteralDescriptors[literal] = new ArrayTypeDescriptor(
+                    own.ElementKind, own.ElementNamedTypeName, own.ElementArrayDescriptor, shape);
+            }
+            return;
+        }
+        if (target.ElementArrayDescriptor is not { } inner) return;
+        foreach (Expression element in literal.Elements) AdoptArrayLiteralTarget(element, inner);
+        if (literal.Elements.All(element => inner.Equals(ArrayDescriptorOf(element)))) {
+            _arrayLiteralDescriptors[literal] = new ArrayTypeDescriptor(
+                own.ElementKind, own.ElementNamedTypeName, inner, own.ElementFunctionDescriptor);
+        }
     }
 
     /// <summary>
@@ -74,18 +85,53 @@ public sealed partial class TypeChecker {
 
     /// <summary>
     /// Whether every result of <paramref name="lambda"/> fits <paramref name="target"/>'s
-    /// return. A return that is not a function type is compared with the lambda's combined
-    /// result as a value (<see cref="ResultAssignableAsValue"/>); a function-typed return is
-    /// compared result by result, so a lambda literal among them can adopt it.
+    /// return. A function-typed return is compared result by result, so a lambda literal
+    /// among them can adopt it, and so is an array return where a result is an array literal
+    /// of lambdas, so the literal can take the element type. Any other return is compared with
+    /// the lambda's combined result as a value (<see cref="ResultAssignableAsValue"/>).
     /// </summary>
     private bool LambdaResultsFit(LambdaExpr lambda, FunctionTypeDescriptor own, FunctionTypeDescriptor target) {
+        if (!_lambdaResults.TryGetValue(lambda, out List<LambdaReturn>? results)) return false;
         ShapePosition targetReturn = KnownReturn(target);
-        if (targetReturn.Shape is not { } targetShape) {
-            return ResultAssignableAsValue(KnownReturn(own), targetReturn);
+        if (targetReturn.Shape is { } targetShape) {
+            return results.TrueForAll(result => ResultFitsFunctionReturn(result, targetReturn.Type, targetShape));
         }
-        return _lambdaResults.TryGetValue(lambda, out List<LambdaReturn>? results) &&
-            results.TrueForAll(result => ResultFitsFunctionReturn(result, targetReturn.Type, targetShape));
+        if (targetReturn.Identity.ArrayDescriptor is { } targetArray && results.Exists(IsLiteralArrayResult)) {
+            return results.TrueForAll(result => ResultFitsArrayReturn(result, targetReturn.Type, targetArray));
+        }
+        return ResultAssignableAsValue(KnownReturn(own), targetReturn);
     }
+
+    /// <summary>
+    /// Whether one result of a lambda fits an array return of kind <paramref name="targetKind"/>
+    /// described by <paramref name="targetArray"/>: an array literal of lambdas by taking the
+    /// element type (<see cref="ArrayElementAssignableAtSite"/>), a result of unknown kind
+    /// permissively, and any other by its kind and the element type it was recorded with,
+    /// compared invariantly (D-351).
+    /// </summary>
+    private bool ResultFitsArrayReturn(LambdaReturn result, GrobType targetKind, ArrayTypeDescriptor targetArray) {
+        if (result.Kind == GrobType.Unknown) return true;
+        if (!TypesAreAssignable(result.Kind, targetKind)) return false;
+        return IsLiteralArrayResult(result)
+            ? ArrayElementAssignableAtSite(result.Value!, targetArray)
+            : ArrayElementAssignable(result.Identity?.ArrayDescriptor, targetArray);
+    }
+
+    /// <summary>
+    /// Whether a lambda's result is an array literal holding only lambdas and array literals
+    /// of them, which can take an array type from the site without reading a name: a name in
+    /// a lambda's result resolves in the lambda's scope, which has closed by the time the site
+    /// is checked.
+    /// </summary>
+    private static bool IsLiteralArrayResult(LambdaReturn result) =>
+        result.Value is { } value && Ungrouped(value) is ArrayLiteralExpr literal && HoldsOnlyLiterals(literal);
+
+    private static bool HoldsOnlyLiterals(ArrayLiteralExpr literal) =>
+        literal.Elements.All(element => Ungrouped(element) switch {
+            LambdaExpr => true,
+            ArrayLiteralExpr inner => HoldsOnlyLiterals(inner),
+            _ => false,
+        });
 
     /// <summary>
     /// Whether one result of a lambda fits a function-typed return of kind

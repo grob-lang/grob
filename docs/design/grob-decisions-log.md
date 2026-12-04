@@ -20070,7 +20070,10 @@ function or a function value, a return, a parameter default and a struct field i
 which a field's default is added. They do it too at the stores D-463 added, the index store,
 `append`, `insert` and `set` into a typed array or map of functions.
 An array literal written at a typed array of functions takes the element type when every element
-then has it, through `CollectionIdentityAssignable`. A lambda that returns a lambda is checked
+then has it, through `CollectionIdentityAssignable`, an inner literal of an array of arrays takes the
+inner type the same way, and a lambda whose return is an array of functions has each array literal
+it returns take the element type, where the literal holds only lambdas and literals of them: a name
+in a lambda's result resolves in the lambda's own scope, which has closed when the site is checked. A lambda that returns a lambda is checked
 result by result against the returned function type, so each inner lambda takes it in turn, and a
 block lambda whose `return`s give two lambdas of different returns fits `fn(): fn(): float`, where
 their shapes do not combine (newly accepted, and run to its result). A result that does not fit
@@ -20099,9 +20102,7 @@ the per-result check. `IntToFloatWideningTests` in `Grob.Compiler.Tests` pins th
 each site, with and without the widening; its twin in `Grob.Integration.Tests` runs the binding, the
 parameter, the field, the array, the nested and the block forms to their `float` results, and the
 two refusals to exit code `2`. `OracleExceptionTests` asserts R-96's reproducer gives no finding.
-The CI slice met R-83 through a mutant of the new integration test, a `delete-statement` that
-removes a nested function's only `return`, and the program is added to `known-findings.json` under
-R-83. `FunctionTypeDescriptorIdentityTests` loses the four `AfterAssigning` tests with the method.
+`FunctionTypeDescriptorIdentityTests` loses the four `AfterAssigning` tests with the method.
 
 **Spec edits in this commit.** `grob-language-fundamentals.md` §11 says a lambda at a typed site
 takes the site's type and that function types are otherwise compared invariantly.

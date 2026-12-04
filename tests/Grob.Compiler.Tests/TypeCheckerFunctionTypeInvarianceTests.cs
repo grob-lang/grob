@@ -455,6 +455,27 @@ public sealed class TypeCheckerFunctionTypeInvarianceTests {
             """);
 
     [Fact]
+    public void ArrayLiteral_NestedLambdaElementsUnderANestedFloatReturnAnnotation_AreAccepted() =>
+        AssertNoErrors("""
+            xs: (fn(): float)[][] := [[() => 1], [() => 2]]
+            h: fn(): float := xs[0][0]
+            """);
+
+    [Fact]
+    public void Binding_LambdaReturningAnArrayOfLambdasToAFloatReturnArray_IsAccepted() =>
+        AssertNoErrors("""
+            g: fn(): (fn(): float)[] := () => [() => 1]
+            h: fn(): float := g()[0]
+            """);
+
+    [Fact]
+    public void Binding_LambdaReturningAHeldArrayOfLambdasToAFloatReturnArray_IsE0001() =>
+        AssertSingleError("""
+            xs := [() => 1]
+            g: fn(): (fn(): float)[] := () => xs
+            """, "E0001", 2, 29);
+
+    [Fact]
     public void ArrayElement_LambdaLiteralStoredIntoAFloatReturnArray_IsAccepted() =>
         AssertNoErrors("""
             xs: (fn(): float)[] := [() => 1.5]

@@ -406,7 +406,11 @@ public sealed class IntToFloatWideningTests {
                 return () => 2.5
             }
             print(pick()() / 2)
-            """, "0.5", "1.5", "2.5", "0.5");
+            rows: (fn(): float)[][] := [[() => 7]]
+            print(rows[0][0]() / 2)
+            make: fn(): (fn(): float)[] := () => [() => 9]
+            print(make()[0]() / 2)
+            """, "0.5", "1.5", "2.5", "0.5", "3.5", "4.5");
 
     [Theory]
     [InlineData("k := () => 1\nh: fn(): float := k\nprint(h() / 2)\n")]

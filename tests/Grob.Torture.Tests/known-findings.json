@@ -104,13 +104,6 @@
       "programs": [
         "tests/Grob.Integration.Tests/FunctionTypeIdentityTests.cs@70af2710f56d4540/route-value/1"
       ]
-    },
-    {
-      "row": "R-83",
-      "signature": "Run|Exception|GrobInternalException: Call target is not a function (kind: Nil). The type checker should have rejected this source.",
-      "programs": [
-        "tests/Grob.Integration.Tests/IntToFloatWideningTests.cs@63871600434e01e3/delete-statement/0"
-      ]
     }
   ]
 }

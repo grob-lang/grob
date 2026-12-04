@@ -543,6 +543,7 @@ public sealed class IntToFloatWideningTests {
     [InlineData("xs: (fn(): float)[] := [() => 1.5]\nxs[0] = () => 1", 1)]
     [InlineData("xs: (fn(): float)[] := [() => 1.5]\nxs.append(() => 1)", 1)]
     [InlineData("xs: (fn(): float)[] := [() => 1.5]\nxs.insert(0, () => 1)", 1)]
+    [InlineData("xs: (fn(): float)[][] := [[() => 1]]", 0)]
     public void Lambda_IntResultAtAFloatReturnSite_IsWidenedInItsChunk(string source, int index) =>
         Assert.Equal(WidenedLambda, Ops(Lambdas(Compile(source))[index].Bytecode));
 
@@ -554,14 +555,21 @@ public sealed class IntToFloatWideningTests {
     public void Lambda_IntResultAtAFloatReturnSiteInAFunction_IsWidenedInItsChunk(string source, string enclosing) =>
         Assert.Equal(WidenedLambda, LambdaIn(source, enclosing));
 
-    [Fact]
-    public void Lambda_NestedUnderAFloatReturn_WidensOnlyTheInnerChunk() {
-        BytecodeFunction outer = Lambdas(Compile("k: fn(): fn(): float := () => () => 1")).Single();
+    [Theory]
+    [InlineData("k: fn(): fn(): float := () => () => 1")]
+    [InlineData("k: fn(): (fn(): float)[] := () => [() => 1]")]
+    public void Lambda_NestedUnderAFloatReturn_WidensOnlyTheInnerChunk(string source) {
+        BytecodeFunction outer = Lambdas(Compile(source)).Single();
         BytecodeFunction inner = Lambdas(outer.Bytecode).Single();
 
         Assert.Equal(0, Widenings(Ops(outer.Bytecode)));
         Assert.Equal(WidenedLambda, Ops(inner.Bytecode));
     }
+
+    [Fact]
+    public void Lambda_EarlyIntReturnBesideAFloatLastValue_WidensTheReturn() =>
+        Assert.Equal(1, Widenings(Ops(Lambdas(Compile(
+            "k: fn(): float := () => {\n    if (true) {\n        return 1\n    }\n    2.5\n}")).Single().Bytecode)));
 
     [Theory]
     [InlineData("k := () => 1")]
