@@ -191,11 +191,13 @@ public sealed partial class Compiler {
         // above it and cannot collide with the parked value. The VM's Return bulk-
         // discards the frame, so no explicit local cleanup is needed here — only the
         // finally bodies must run. (_tryFinallyContexts is per-function, so every
-        // entry is legitimately crossed by this return.)
+        // entry is legitimately crossed by this return.) The walk runs over a
+        // snapshot: a finally body holding a try/finally pushes and pops its own
+        // context on this stack while it compiles (R-81).
         if (_tryFinallyContexts.Count > 0) {
             int savedSlot = _nextSlot;
             _nextSlot++; // park the return value below any finally-body locals
-            foreach (TryFinallyContext tf in _tryFinallyContexts) // innermost first
+            foreach (TryFinallyContext tf in _tryFinallyContexts.ToArray()) // innermost first
                 Visit(tf.FinallyBody);
             _nextSlot = savedSlot;
         }
