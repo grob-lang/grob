@@ -106,6 +106,32 @@ public sealed class LessonFrontMatterTests {
     }
 
     [Fact]
+    public void Parse_TrailingComments_AreStripped() {
+        LessonFrontMatter fm = LessonFrontMatter.Parse(
+            "---\nstatus: \"placeholder\" # lesson pending\nwaits-for: R-115 # Files\nneeds: [fs]   # the module\n---\n");
+
+        Assert.True(fm.IsPlaceholder);
+        Assert.Equal("R-115", fm.WaitsFor);
+        Assert.Equal(["fs"], fm.Needs);
+        Assert.Empty(fm.Problems);
+    }
+
+    [Fact]
+    public void Parse_HashWithNoSpaceBeforeIt_IsPartOfTheValue() {
+        // YAML starts a comment only at a '#' that follows whitespace.
+        LessonFrontMatter fm = LessonFrontMatter.Parse("---\nwaits-for: R-115#x\n---\n");
+
+        Assert.Equal("R-115#x", fm.WaitsFor);
+    }
+
+    [Fact]
+    public void Parse_HashInsideQuotes_IsPartOfTheValue() {
+        LessonFrontMatter fm = LessonFrontMatter.Parse("---\nwaits-for: \"R-115 # not a comment\"\n---\n");
+
+        Assert.Equal("R-115 # not a comment", fm.WaitsFor);
+    }
+
+    [Fact]
     public void Parse_CommentLine_IsIgnored() {
         LessonFrontMatter fm = LessonFrontMatter.Parse("---\n# status: draft\nstatus: placeholder\n---\n");
 

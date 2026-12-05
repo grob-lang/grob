@@ -20937,7 +20937,7 @@ completion criterion names the page, since R-117 and R-125 both name lesson 12; 
 none of them, or is missing, the finding lists every row that does. A placeholder with no
 `needs`, or a malformed one, is reported once, and its blocks are not judged against a list
 it lacks. Only the front matter's flat top-level entries are read, with matching quotes
-stripped from keys and values as YAML does. The check also fails a `fragment`
+stripped from keys and values and a trailing `#` comment dropped, as YAML does. The check also fails a `fragment`
 block on a placeholder, and a block that runs clean beside one that still waits on a page
 whose `needs` names namespaces, both of which §3.2 already forbade without a check. Where
 every block runs, the one finding that the lesson is due stands for them all. A page whose

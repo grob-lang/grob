@@ -24,6 +24,9 @@ internal sealed partial record LessonFrontMatter(
     [GeneratedRegex(@"^\[(?<items>.*)\]$")]
     private static partial Regex ListPattern();
 
+    [GeneratedRegex(@"[ \t]#")]
+    private static partial Regex CommentPattern();
+
     /// <summary>The page is a placeholder (§3.2).</summary>
     public bool IsPlaceholder => Status == PlaceholderStatus;
 
@@ -43,7 +46,7 @@ internal sealed partial record LessonFrontMatter(
         foreach (string line in lines[1..close].Where(IsTopLevelEntry)) {
             int colon = line.IndexOf(':');
             if (colon > 0) {
-                values[Unquote(line[..colon].Trim())] = Unquote(line[(colon + 1)..].Trim());
+                values[Unquote(line[..colon].Trim())] = Unquote(StripComment(line[(colon + 1)..].Trim()));
             }
         }
 
@@ -71,6 +74,21 @@ internal sealed partial record LessonFrontMatter(
         }
         return [.. list.Groups["items"].Value.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
             .Select(Unquote)];
+    }
+
+    /// <summary>
+    /// Drops a trailing YAML comment: a <c>#</c> after whitespace, outside a quoted scalar. A quoted
+    /// scalar keeps everything up to its closing quote.
+    /// </summary>
+    private static string StripComment(string value) {
+        if (value.Length > 0 && value[0] is '"' or '\'') {
+            int close = value.IndexOf(value[0], 1);
+            return close > 0 && value[(close + 1)..].TrimStart() is var rest && (rest.Length == 0 || rest[0] == '#')
+                ? value[..(close + 1)]
+                : value;
+        }
+        Match comment = CommentPattern().Match(value);
+        return comment.Success ? value[..comment.Index].TrimEnd() : value;
     }
 
     /// <summary>A YAML scalar in matching single or double quotes reads as its bare form.</summary>
