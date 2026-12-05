@@ -74,8 +74,9 @@ by the public-samples gate's verdict (D-430). A written lesson carries no excuse
 the compiler rejects is worse than no lesson.
 
 The rule is held at each release (D-475). On a pull request the lesson check reports
-what it finds and never fails, so a change to the language is never held for a lesson;
-a release publishes nothing while the check finds anything. Between releases a lesson
+what it finds and never fails, so a change to the language is never held for a lesson,
+and an increment's beta reports in the same way; a candidate and a sprint's release
+publish nothing while the check finds anything (D-477). Between releases a lesson
 can fall behind the compiler by one release at most, and the next sweep repairs it.
 
 ### 3.2 Placeholders
@@ -225,7 +226,8 @@ lesson is checked by a run when it is drafted, not by this table.
 | 15 | Tooling | `grob check`, `grob fmt`, `grob new` | Placeholder (R-120) |
 | 16 | Final project: a file organiser | The v1 real-program target (`grob-v1-requirements.md` §1), which needs `fs` and `param` | Placeholder (R-121) |
 
-Lessons 1 to 9 are written in the first release sweep, at 9C's close (R-123), in
+Lessons 1 to 9 are written in the first release sweep, at Sprint 9's close after 9D
+(R-123, D-477), in
 batches of one pull request each. Each batch is drafted, then worked through by Chris
 against the release candidate as its first learner; where the lesson does not carry
 him through an exercise, it is edited. Each later lesson is written the same way, in
@@ -304,8 +306,12 @@ release is cut, at each sprint close beside the QA cold-read (D-475). In order:
 5. **Release.** Tag the release. `release.yml` runs the lesson check and publishes
    nothing while it finds anything.
 
-The written procedure, with the version scheme for a release and a candidate, is
-R-124's.
+The candidates are `v0.N.0-rc.1` and one more for each round of edits the learner pass
+needs; the release, `v0.N.0`, is tagged on the last candidate's commit. Before the
+sweep, each planned increment's close has cut a beta, `v0.N.0-beta.K`, which carries no
+sweep and on which the lesson check only reports (D-477). Sprint 12 is the exception: its
+tags are `v1.0.0-beta.K`, `v1.0.0-rc.M` and `v1.0.0` (D-329). The written procedure is the
+`cutting-a-release` skill.
 
 ### 9.2 The check
 
@@ -317,8 +323,9 @@ The lesson check (D-476) makes these rules enforceable. It is
   the gate's near-miss guard;
 - it runs in two modes, chosen by `GROB_LESSON_CHECK`: unset, empty or `report`, as on
   a pull request, it writes what it finds to the test output and the job's step summary
-  and passes; `release.yml` sets it to `enforce` in a job the build waits on, so a
-  release publishes nothing while the check finds anything (D-475); any other value
+  and passes; `release.yml` runs it in a job the build waits on, in the mode the tag's
+  kind names: report on a beta, `enforce` on a candidate or a release, which then
+  publishes nothing while the check finds anything (D-475, D-477); any other value
   fails the run;
 - `docs/learn/**` is in the `docs` tier in `tooling/change-tiers.json` (D-466), so the
   check runs on every pull request that changes a lesson, a sweep's own among them, and
