@@ -31,6 +31,12 @@ Sprint 10, with five planned increments, from start to finish:
   fix outside the plan rides the next beta; it gets no tag of its own.
 - **Sprint N is `v0.N.0`.** Sprint 12 is `v1.0.0`, with betas `v1.0.0-beta.N` and
   candidates `v1.0.0-rc.M` (D-329).
+- **Sprint 9 joins at 9C.** 9A and 9B closed without a release, so 9C is
+  `v0.9.0-beta.3` and 9D `v0.9.0-beta.4`; the first lesson sweep follows 9D, then
+  `v0.9.0-rc.1` and `v0.9.0`.
+- **Never tag an old commit.** A tag runs the `release.yml` of the commit it points
+  at, and one from before D-477 has no tag check and no pre-release flag: it would
+  publish a full release of old code.
 - **Only the finished sprint takes a full number.** Before v1 a fix release should be
   rare: the candidate rounds are where problems are meant to surface.
 - **The order is the version order.** Semver sorts every beta below every candidate

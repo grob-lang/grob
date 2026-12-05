@@ -226,7 +226,8 @@ lesson is checked by a run when it is drafted, not by this table.
 | 15 | Tooling | `grob check`, `grob fmt`, `grob new` | Placeholder (R-120) |
 | 16 | Final project: a file organiser | The v1 real-program target (`grob-v1-requirements.md` §1), which needs `fs` and `param` | Placeholder (R-121) |
 
-Lessons 1 to 9 are written in the first release sweep, at 9C's close (R-123), in
+Lessons 1 to 9 are written in the first release sweep, at Sprint 9's close after 9D
+(R-123, D-477), in
 batches of one pull request each. Each batch is drafted, then worked through by Chris
 against the release candidate as its first learner; where the lesson does not carry
 him through an exercise, it is edited. Each later lesson is written the same way, in
