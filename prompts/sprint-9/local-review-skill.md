@@ -95,11 +95,17 @@ branch (never `main`) and confirm PR 1 has merged before session B starts its br
    - path, line, severity and category, the title and the body;
    - **its outcome**: *fixed*, *pushed back* (we replied with a refusal and CodeRabbit
      conceded), *stale* or *unknown*. Read our replies in the thread; `review-pr-comments`
-     writes "Fixed in", "Pushing back:" and "Already handled". A finding is *fixed* only when
-     our reply says so or when the session has read the later change and confirmed it
-     resolves the defect reported. A later commit that touches the cited line is not enough
-     on its own: it can edit the line and leave the defect. Anything not established goes in
-     as *unknown*.
+     writes "Fixed in", "Pushing back:" and "Already handled". The outcome is judged against
+     the reviewed commit, not the reply's wording:
+     - *fixed*: the defect was real at the reviewed commit and a later change resolved it.
+       Either our reply says so or the session has read the later change and confirmed it
+       resolves the defect reported. A finding answered "Already handled" by a later commit
+       is *fixed*, not *stale*. A later commit that touches the cited line is not enough on
+       its own: it can edit the line and leave the defect;
+     - *stale*: the finding was not valid at the reviewed commit, because the code there
+       already handled it or the claim never applied;
+     - *unknown*: anything not established either way, including a resolution the session
+       cannot confirm.
 
    Only *fixed* findings count towards recall. A local finding that matches a *pushed back*
    or *stale* CodeRabbit finding counts as noise, not as a hit (see the scorer's noise rate).
@@ -124,9 +130,12 @@ branch (never `main`) and confirm PR 1 has merged before session B starts its br
    - **extra findings**: local findings with no match, each judged *valid* (CodeRabbit missed
      it) or *noise*;
    - **the local noise rate**: noise findings over all local findings the run reported. Noise
-     findings are the extras judged *noise* plus the local findings matched to a *pushed back*
-     or *stale* CodeRabbit finding. A local finding matched only to an *unknown* one is left
-     out of both the numerator and the denominator;
+     findings are the extras judged *noise*, the local findings matched to a *pushed back* or
+     *stale* CodeRabbit finding and every **duplicate**: a second or later local report of a
+     defect already reported in the same run, whether that defect is matched, valid or noise.
+     The first report of a defect is judged on its merits; the rest count as noise, since
+     each is one more report to triage. A local finding matched only to an *unknown* one is
+     left out of both the numerator and the denominator;
    - **CodeRabbit's noise rate** on the same PRs: its *pushed back* plus *stale* findings over
      its findings with a known outcome. *Unknown* findings are left out of both;
    - the figures per PR and per pattern, so a miss shows which lens to strengthen.
@@ -195,8 +204,10 @@ first, red, then green. Route the tests by kind (§3.5). The scripts go under `t
    - **correctness**: code, scripts and workflow YAML read for real bugs, including what a
      pinned action or package does when the diff relies on it.
 3. Runs a **verification pass**: each finding is re-checked against the tree by a separate
-   agent, which must cite `file:line` and the evidence, or the finding is dropped. The noise
-   bar below is CodeRabbit's own rate, so this pass is what keeps the skill under it.
+   agent, which must cite `file:line` and the evidence, or the finding is dropped. The same
+   pass merges duplicates: parallel lenses can report one defect several times, and the
+   scorer counts every report after the first as noise. The noise bar below is CodeRabbit's
+   own rate, so this pass is what keeps the skill under it.
 4. Writes the NDJSON to `.grob-session/local-review/<head-sha>.ndjson` and prints a short
    summary. It posts nothing to GitHub.
 
