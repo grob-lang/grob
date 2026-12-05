@@ -9,9 +9,11 @@
 - Phase reached: R-124's skill, tag check and `release.yml` wiring are done and reviewed.
   CodeRabbit's single round (five findings) is fixed in `5529a59` and `c4259e6`. CodeRabbit's
   re-review of `c4259e6` found nothing and all five threads are resolved. `b83df37` recorded
-  Chris's ruling on failed runs and drew a second round of two findings, fixed in the commit
-  that carries this text: `release.yml` now creates every kind as a draft and publishes it once
-  its assets are up, and D-477's failed-run paragraph carries the fix-release gate.
+  Chris's ruling on failed runs and drew a second round of two findings, fixed in `5966251`:
+  `release.yml` now creates every kind as a draft and publishes it once its assets are up, and
+  D-477's failed-run paragraph carries the fix-release gate. The local pre-push review then
+  asked for a draft check before any tag is deleted (`d286d54`, `510873f`) and found nothing
+  after that.
 
 ## Green state
 
