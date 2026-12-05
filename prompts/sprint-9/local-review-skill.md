@@ -134,8 +134,9 @@ branch (never `main`) and confirm PR 1 has merged before session B starts its br
      *stale* CodeRabbit finding and every **duplicate**: a second or later local report of a
      defect already reported in the same run, whether that defect is matched, valid or noise.
      The first report of a defect is judged on its merits; the rest count as noise, since
-     each is one more report to triage. A local finding matched only to an *unknown* one is
-     left out of both the numerator and the denominator;
+     each is one more report to triage. The first report of a defect matched only to an
+     *unknown* CodeRabbit finding is left out of both the numerator and the denominator; the
+     duplicate rule still applies to any later report of that defect, which counts as noise;
    - **CodeRabbit's noise rate** on the same PRs: its *pushed back* plus *stale* findings over
      its findings with a known outcome. *Unknown* findings are left out of both;
    - the figures per PR and per pattern, so a miss shows which lens to strengthen.
