@@ -129,12 +129,25 @@ jobs:
             win-x64/grob-win-x64.zip
             linux-x64/grob-linux-x64.tar.gz
 
+      # Every kind is created as a draft and published only once its assets
+      # are up. Left to itself the action publishes a pre-release as soon as
+      # it creates it, so a failed upload would leave a beta or a candidate
+      # visible with files missing (D-477). ReleaseTagTests pins both steps.
       - name: Create GitHub release
         uses: softprops/action-gh-release@8a0cd651e5b2365bd640854a3fa5dfc70e4875f3 # v3
         with:
           generate_release_notes: true
+          draft: true
           # A beta or a candidate publishes as a pre-release (D-477).
           prerelease: ${{ needs.lesson-check.outputs.prerelease }}
           files: |
             win-x64/grob-win-x64.zip
             linux-x64/grob-linux-x64.tar.gz
+
+      # The tag reaches the command through the environment, never
+      # interpolated into it.
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --draft=false

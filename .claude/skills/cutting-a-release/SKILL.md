@@ -141,8 +141,15 @@ candidates, so there is no `v0.10.1`: the fix rides the next sprint's next beta.
 
 ## When a run fails
 
-`release.yml` publishes nothing when the tag check, the lesson check or the build fails,
-but the tag is already pushed. Chris ruled these paths on 5 December 2026 (D-477).
+`release.yml` creates every kind of release as a draft and publishes it only once its
+assets are up, so it publishes nothing when the tag check, the lesson check, the build or
+an upload fails. The tag is already pushed, though, and a failure after the draft was
+created leaves the draft behind. Chris ruled these paths on 5 December 2026 (D-477).
+Wherever a tag is deleted below, delete its draft first if there is one:
+
+```bash
+gh release delete v0.10.0-beta.2 --yes
+```
 
 - **A candidate**: fix on `main` and cut the next number. A candidate number is cheap,
   and a pushed tag is never moved.

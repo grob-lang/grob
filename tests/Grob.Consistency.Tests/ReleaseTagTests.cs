@@ -110,6 +110,28 @@ public sealed class ReleaseTagTests {
         Assert.Contains("    needs: [lesson-check, build-release]\n", workflow, StringComparison.Ordinal);
     }
 
+    // The release action publishes a pre-release as soon as it is created and uploads the assets
+    // after, so a failed upload would leave a beta or a candidate visible with files missing. Every
+    // kind is created as a draft and published only once its assets are up, so a failed run
+    // publishes nothing whatever the tag's kind (D-477).
+    [Fact]
+    public void ReleaseWorkflow_PublishesOnlyOnceTheAssetsAreUp() {
+        string workflow = File.ReadAllText(Path.Join(RepoPaths.RepoRoot(), ".github", "workflows", "release.yml"))
+            .ReplaceLineEndings("\n");
+
+        int create = workflow.IndexOf("      - name: Create GitHub release\n", StringComparison.Ordinal);
+        int publish = workflow.IndexOf("      - name: Publish the release\n", StringComparison.Ordinal);
+        Assert.True(create >= 0, "release.yml has no 'Create GitHub release' step.");
+        Assert.True(publish > create, "release.yml must publish the release in a step after the one that creates it.");
+        Assert.Contains("          draft: true\n", workflow[create..publish], StringComparison.Ordinal);
+        Assert.Contains(
+            "        run: gh release edit \"$TAG\" --repo \"$GITHUB_REPOSITORY\" --draft=false\n",
+            workflow[publish..],
+            StringComparison.Ordinal);
+        Assert.Contains("          GH_TOKEN: ${{ github.token }}\n", workflow[publish..], StringComparison.Ordinal);
+        Assert.Contains("          TAG: ${{ github.ref_name }}\n", workflow[publish..], StringComparison.Ordinal);
+    }
+
     private static (int ExitCode, string Stdout, string Stderr) Run(string tag, string? githubOutput = null) {
         var start = new ProcessStartInfo("pwsh") {
             RedirectStandardOutput = true,

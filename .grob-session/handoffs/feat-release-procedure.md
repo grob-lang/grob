@@ -8,14 +8,15 @@
 - Increment prompt: none. The work came from the previous hand-off and Chris's rulings in chat.
 - Phase reached: R-124's skill, tag check and `release.yml` wiring are done and reviewed.
   CodeRabbit's single round (five findings) is fixed in `5529a59` and `c4259e6`. CodeRabbit's
-  re-review of `c4259e6` found nothing, all five threads are resolved and GitHub showed the PR
-  CLEAN before this commit. This commit records Chris's ruling on failed runs and refreshes this
-  file, so CodeRabbit and CI run once more on it.
+  re-review of `c4259e6` found nothing and all five threads are resolved. `b83df37` recorded
+  Chris's ruling on failed runs and drew a second round of two findings, fixed in the commit
+  that carries this text: `release.yml` now creates every kind as a draft and publishes it once
+  its assets are up, and D-477's failed-run paragraph carries the fix-release gate.
 
 ## Green state
 
-- Tests: Consistency 138 passed (32 of them `ReleaseTagTests`) on `5529a59`. The pre-push gate
-  (full suite and coverage) passed on `c4259e6`.
+- Tests: Consistency passed with 33 `ReleaseTagTests`, the last pinning the draft-then-publish
+  steps. The pre-push gate (full suite and coverage) runs on this push.
 - Coverage: no `src/` code on the branch. The new code is `tooling/check-release-tag.ps1`, which
   coverlet does not measure; `ReleaseTagTests` runs it end to end.
 - Sonar: gate passed, 0 new issues, 0 hotspots on `c4259e6`.
@@ -27,6 +28,10 @@
 - **Failed runs.** A candidate takes the next `rc`; a beta or fix release is re-tagged on the
   fixed commit; a release stays on a candidate's commit, re-pushed on the same commit when the
   tree needed no change, else through the next candidate; a published tag never moves.
+- **Draft, then publish.** The pinned `softprops/action-gh-release` publishes a pre-release as
+  soon as it creates it (its `src/github.ts`, `draft = prerelease === true ? input_draft : true`),
+  so every kind is now a draft until a `gh release edit --draft=false` step after the upload.
+  Not exercised until 9C's beta; a failed run may leave a draft to delete with the tag.
 - **The tag check's range** (Claude's call, accepted with the PR): Sprints 9 to 11 and `v1.0`
   alone. A version after v1.0 waits for a decision that names it.
 
