@@ -166,6 +166,28 @@ public sealed class LessonFrontMatterTests {
     }
 
     [Fact]
+    public void Parse_DoubledApostropheInSingleQuotes_IsOneApostrophe() {
+        // YAML escapes a single quote inside a single-quoted scalar by doubling it.
+        LessonFrontMatter split = LessonFrontMatter.Parse("---\nneeds: ['it''s, x', csv]\nwaits-for: 'R''115'\n---\n");
+        LessonFrontMatter comment = LessonFrontMatter.Parse("---\nneeds: ['it''s # x', csv] # trailing\n---\n");
+
+        Assert.Equal(["it's, x", "csv"], split.Needs);
+        Assert.Equal("R'115", split.WaitsFor);
+        Assert.Equal(["it's # x", "csv"], comment.Needs);
+        Assert.Empty(split.Problems);
+        Assert.Empty(comment.Problems);
+    }
+
+    [Fact]
+    public void Parse_EscapedQuoteInDoubleQuotes_DoesNotCloseIt() {
+        LessonFrontMatter fm = LessonFrontMatter.Parse("---\nwaits-for: \"R-\\\"115\\\" # x\" # trailing\nneeds: [\"a\\\", b\", c]\n---\n");
+
+        Assert.Equal("R-\"115\" # x", fm.WaitsFor);
+        Assert.Equal(["a\", b", "c"], fm.Needs);
+        Assert.Empty(fm.Problems);
+    }
+
+    [Fact]
     public void Parse_HashRightAfterAClosingQuote_IsNotAComment() {
         LessonFrontMatter fm = LessonFrontMatter.Parse("---\nstatus: \"placeholder\"#x\n---\n");
 

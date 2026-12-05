@@ -83,16 +83,13 @@ internal sealed partial record LessonFrontMatter(
         var result = new List<string>();
         char quote = '\0';
         int start = 0;
-        for (int i = 0; i < items.Length; i++) {
-            char c = items[i];
-            if (quote != '\0') {
-                quote = c == quote ? '\0' : quote;
-            } else if (c is '"' or '\'' && OpensScalar(items, i)) {
-                quote = c;
-            } else if (c == ',') {
+        int i = 0;
+        while (i < items.Length) {
+            if (!StepQuote(items, ref i, ref quote) && items[i] == ',') {
                 AddItem(result, items[start..i]);
                 start = i + 1;
             }
+            i++;
         }
         if (quote != '\0') {
             return null;
@@ -126,20 +123,68 @@ internal sealed partial record LessonFrontMatter(
     /// </summary>
     private static string StripComment(string value) {
         char quote = '\0';
-        for (int i = 0; i < value.Length; i++) {
-            char c = value[i];
-            if (quote != '\0') {
-                quote = c == quote ? '\0' : quote;
-            } else if (c is '"' or '\'' && OpensScalar(value, i)) {
-                quote = c;
-            } else if (c == '#' && (i == 0 || char.IsWhiteSpace(value[i - 1]))) {
+        int i = 0;
+        while (i < value.Length) {
+            if (!StepQuote(value, ref i, ref quote) && value[i] == '#' && (i == 0 || char.IsWhiteSpace(value[i - 1]))) {
                 return value[..i].TrimEnd();
             }
+            i++;
         }
         return value;
     }
 
-    /// <summary>A YAML scalar in matching single or double quotes reads as its bare form.</summary>
-    private static string Unquote(string value) =>
-        value.Length >= 2 && value[0] is '"' or '\'' && value[^1] == value[0] ? value[1..^1] : value;
+    /// <summary>
+    /// Steps the quote state over <c>text[i]</c>, as YAML quotes: a quote opens only where
+    /// <see cref="OpensScalar"/> allows; inside single quotes <c>''</c> is one apostrophe, and
+    /// inside double quotes a backslash escapes the next character. Advances <paramref name="i"/>
+    /// past an escape. True when the character opened, closed or sat inside quotes.
+    /// </summary>
+    private static bool StepQuote(string text, ref int i, ref char quote) {
+        char c = text[i];
+        if (quote == '\'') {
+            if (c == '\'' && i + 1 < text.Length && text[i + 1] == '\'') {
+                i++;
+            } else if (c == '\'') {
+                quote = '\0';
+            }
+            return true;
+        }
+        if (quote == '"') {
+            if (c == '\\') {
+                i++;
+            } else if (c == '"') {
+                quote = '\0';
+            }
+            return true;
+        }
+        if (c is '"' or '\'' && OpensScalar(text, i)) {
+            quote = c;
+            return true;
+        }
+        return false;
+    }
+
+    /// <summary>
+    /// A YAML scalar in matching single or double quotes reads as its bare form, its escapes
+    /// undone: <c>''</c> in single quotes, a backslash and the next character in double quotes.
+    /// </summary>
+    private static string Unquote(string value) {
+        if (value.Length < 2 || value[0] is not ('"' or '\'') || value[^1] != value[0]) {
+            return value;
+        }
+        string inner = value[1..^1];
+        return value[0] == '\'' ? inner.Replace("''", "'", StringComparison.Ordinal) : UnescapeDoubleQuoted(inner);
+    }
+
+    private static string UnescapeDoubleQuoted(string inner) {
+        var result = new System.Text.StringBuilder(inner.Length);
+        int i = 0;
+        while (i < inner.Length) {
+            // A backslash escapes the character after it, which is kept as written.
+            int kept = inner[i] == '\\' && i + 1 < inner.Length ? i + 1 : i;
+            result.Append(inner[kept]);
+            i = kept + 1;
+        }
+        return result.ToString();
+    }
 }
