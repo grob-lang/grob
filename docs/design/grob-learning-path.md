@@ -291,7 +291,8 @@ Solutions sit on the lesson page so the gate covers them with no new machinery.
 ### 9.1 The release sweep
 
 Lessons are written, fixed and tested in a release sweep, the last step before a
-release is cut, at each sprint close beside the QA cold-read (D-475). In order:
+release is cut, at the close of each sprint section and each sprint, beside the QA
+cold-read (D-475, D-477). In order:
 
 1. **Report.** Run the lesson check. It lists lesson code that no longer runs and the
    placeholders whose feature has landed.
@@ -304,8 +305,10 @@ release is cut, at each sprint close beside the QA cold-read (D-475). In order:
 5. **Release.** Tag the release. `release.yml` runs the lesson check and publishes
    nothing while it finds anything.
 
-The written procedure, with the version scheme for a release and a candidate, is
-R-124's.
+A sprint section's close cuts a beta, `v0.N.0-beta.K` for its K-th section, which is
+its own candidate: steps 3 and 5 are one tag, published as a pre-release. A complete
+sprint cuts candidates, `v0.N.0-rc.M`, and then `v0.N.0` (D-477). The written
+procedure is the `cutting-a-release` skill.
 
 ### 9.2 The check
 

@@ -107,6 +107,22 @@ jobs:
       attestations: write
 
     steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # The version scheme (D-477): a sprint section's close is vX.Y.0-beta.N,
+      # a complete sprint's candidate vX.Y.Z-rc.N and a complete sprint vX.Y.Z.
+      # Any other tag fails here, before anything is published; a beta or a
+      # candidate publishes as a pre-release. The tag reaches the script through
+      # the environment, never interpolated into the command.
+      - name: Check the tag
+        id: tag
+        env:
+          TAG: ${{ github.ref_name }}
+        run: pwsh -NoProfile -File tooling/check-release-tag.ps1 -Tag "$TAG"
+
       - name: Download all artifacts
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
 
@@ -121,6 +137,7 @@ jobs:
         uses: softprops/action-gh-release@8a0cd651e5b2365bd640854a3fa5dfc70e4875f3 # v3
         with:
           generate_release_notes: true
+          prerelease: ${{ steps.tag.outputs.prerelease }}
           files: |
             win-x64/grob-win-x64.zip
             linux-x64/grob-linux-x64.tar.gz

@@ -151,11 +151,13 @@ Chris.**
   file for an in-repo **GPT-5.3 Codex** (Codex CLI) run against the merged
   branch — a different model family, to catch correlated blind spots. This is
   not a Claude task.
-- **Release sweep (D-475).** A release is cut at each sprint close, after a sweep that
-  writes and fixes the lessons under `docs/learn/` and Chris's learner pass against a
-  release candidate. A change to the language never writes, fixes or waits for a lesson:
-  on a pull request the lesson check only reports. `grob-learning-path.md` §9 has the
-  sweep; R-124 owns the written procedure.
+- **Release sweep (D-475, D-477).** A release is cut at every close, after a sweep that
+  writes and fixes the lessons under `docs/learn/` and Chris's learner pass: a sprint
+  section's close is a beta, `v0.N.0-beta.K`, and only a complete sprint takes the full
+  number, `v0.N.0`, after candidates `v0.N.0-rc.M`. A change to the language never
+  writes, fixes or waits for a lesson: on a pull request the lesson check only reports.
+  `grob-learning-path.md` §9 has the sweep; the `cutting-a-release` skill is the
+  procedure, and Chris pushes every tag.
 
 ## Model policy
 

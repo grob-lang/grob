@@ -473,6 +473,7 @@ ubiquity not quality. Python owns education but is dynamically typed. Grob targe
 | D-474 | December 2026 | Documentation — learning path; Testing — public samples gate; Tooling — change tiers; Strategy — agentic development; Deferred Work Register | **The learning path, by owner decision**: a quick start, an ordered path of lessons and an agent track under `docs/learn/`, authorised by `grob-learning-path.md`. **Teach what runs**: every `grob` block there passes the public-samples gate, extended by R-122; a written lesson carries no excused and no `blocked-by` block. **Placeholders**: a page with `status: placeholder`, `waits-for:` its register row and `needs:` the unbuilt namespaces it waits for, holding complete blocks of the code it will teach, excused only for those namespaces or, where it needs none, blocked only by its own row; the gate fails one whose blocks all run, and one with no block save the tooling lesson. The agent track has no placeholders. Rows, not a sprint token, because `blocked-by` names an open row. **One source**: the agent track is cut from the path's gated examples and is the source of R-50's skill and OQ-020's kit. Docs platform not decided. Refines D-430, D-434, D-444 and D-466. Files R-115 to R-123; refines R-50; annotates OQ-020. No source change; count unchanged at 124. Superseded in part by D-475. |
 | D-475 | December 2026 | Documentation — learning path; Process — releases; Testing — public samples gate; Tooling — change tiers; Deferred Work Register | **Lessons are written and tested in a release sweep, never with a change, by owner decision**: development is never held for a lesson. A release is cut at each sprint close, beside the QA cold-read; the first sweep is at 9C's close. The sweep: report, write and fix, release candidate, Chris's learner pass against it, release. The lesson check reports on a pull request and never fails; `release.yml` runs it and publishes nothing while it finds anything. Lessons drift by one release at most. `docs/learn/**` stays in the `docs` tier, so the check runs on every pull request. Rejected: D-474's per-PR guard, which tied each feature merge to a lesson and a learner pass, and a guard that never blocks. Supersedes D-474 in part; refines D-430 and D-466. R-115 to R-123 re-owned, lesson 12's `mapAs<T>` moved to R-125 and the final project to the sweep after Sprint 10; R-124 filed for the release procedure. No source change; count unchanged at 124. |
 | D-476 | December 2026 | Testing — public samples gate; Documentation — learning path; Process — releases; Tooling — change tiers; Deferred Work Register | **The lesson check**: `LessonCheckLiveTests` reads every page under `docs/learn/`, judges each block by D-430's verdict and holds each page to the placeholder guard. Unset, empty or `report`, `GROB_LESSON_CHECK` reports to the test output and the step summary and passes, on every pull request whose tier runs the tests; `release.yml` sets it to `enforce` in a job the build needs; any other value fails. A placeholder is due when its blocks all run; `waits-for` may name any open row whose criterion names the page (R-117 and R-125 both name lesson 12); a `fragment` on a placeholder fails. The final project needs no exception: its blocks use `param` alone until `fs` lands at 9C. `docs/learn/**` is in the `docs` tier. Rejected: a dynamic skip, a separate tool and a final-project exception. Refines D-430, D-466 and D-475. R-122 closed. No source change; count unchanged at 124. |
+| D-477 | December 2026 | Process — releases; Tooling — versioning | **A sprint section's close is a beta, by owner decision**: 10A is `v0.10.0-beta.1`, 10B `beta.2`; only a complete sprint takes the full number, `v0.10.0`, after candidates `v0.10.0-rc.M`. 9C is `v0.9.0-beta.1` and 9D `v0.9.0`. A beta is its own candidate, since any tag built on it sorts above it and MinVer stamps from the highest tag. `tooling/check-release-tag.ps1` refuses other tags and sets the pre-release flag in `release.yml`; `cutting-a-release` is the procedure. Rejected: a full number per close, a patch per section and a candidate per beta. Refines D-329 and D-475. R-124's skill and pre-release flag done; the row closes when 9C is cut. No source change; count unchanged at 124. |
 
 ---
 
@@ -20964,6 +20965,57 @@ release sweep).
 
 ---
 
+### D-477 — A sprint section's close is a beta; only a complete sprint takes the full number (December 2026)
+
+Area: Process — releases; Tooling — versioning
+Supersedes: none
+Superseded by: none
+Refines: D-329, D-475
+
+**The decision, by owner decision.** Every close cuts a release, and its tag says which
+kind. The close of a sprint section is a beta, numbered by the section's letter: 10A is
+`v0.10.0-beta.1`, 10B `v0.10.0-beta.2`. Only a complete sprint takes the full number,
+`v0.10.0`, after one or more candidates, `v0.10.0-rc.1`, `v0.10.0-rc.2`. The last
+section's close is the sprint's close, and cuts candidates and the full number, not a
+beta. A beta and a candidate publish as GitHub pre-releases; the full number publishes
+as the release. Chris ruled on 5 December 2026, choosing a beta for 9C over a full
+number for each close.
+
+**Sprint 9.** 9A and 9B closed without a release, so the scheme starts part-way: 9C is
+`v0.9.0-beta.1`, and 9D, which completes the sprint, is `v0.9.0`. From Sprint 10 a
+section's beta number is its letter's place.
+
+**A beta is its own candidate**, which follows from the ruling and is recorded as this
+entry's own reading. D-475's sweep cuts a candidate before the release. For
+a complete sprint the candidate is `v0.N.0-rc.M`, which semver sorts after every beta
+and before the release. A beta has no candidate in front of it: it is a pre-release
+already, so it serves the learner pass itself, and any tag built on it would sort above
+it (`v0.9.0-beta.1.rc.1` is higher than `v0.9.0-beta.1`). MinVer stamps a binary from
+the highest tag on its commit (D-329), so that order would give a beta's binary the
+candidate's version. For a section, the sweep's candidate and release are one tag; a
+lesson edit from the learner pass merges to `main`, which readers see, and the next tag
+carries it.
+
+**The check.** `tooling/check-release-tag.ps1` holds the scheme. `release.yml` runs it
+before publishing, refuses any other tag and takes the pre-release flag from it, so a
+candidate can no longer publish as a full release, as R-124 found. `ReleaseTagTests`
+pins the accepted and refused tags and the workflow's use of the script.
+`.claude/skills/cutting-a-release` is the written procedure.
+
+**Why.** Rejected: a full number for each close, which breaks D-329's line from Sprint N
+to `v0.N.0` and Sprint 12 to `v1.0.0`; a patch number for each section, which reads as a
+bug fix; and a candidate for each beta, whose names either sort wrongly or read oddly
+(`beta.0.rc.N`) or take `alpha`, which MinVer already uses for untagged builds.
+
+**Rows.** R-124's first two parts are done: the skill states the sweep and the scheme,
+and a candidate publishes as a pre-release. The row closes when the 9C release,
+`v0.9.0-beta.1`, is cut by following the skill. No source change; count unchanged at
+124.
+
+Cites D-329 (MinVer and the version roadmap) and D-475 (the release sweep).
+
+---
+
 
 ## Post-MVP Decisions
 
@@ -21194,7 +21246,10 @@ _(Full detail in `grob-vm-architecture.md`)_
 ---
 
 _This document is the authoritative decisions record for Grob._
-_December 2026 — D-476 added, with a test-code change. **The lesson check**: `LessonCheckLiveTests` reads every page_
+_December 2026 — D-477 added, with a tooling change. **A sprint section's close is a beta**, `v0.N.0-beta.K`; only a_
+_complete sprint takes `v0.N.0`, after candidates `v0.N.0-rc.M`. A beta is its own candidate. `release.yml` checks the_
+_tag and publishes a beta or a candidate as a pre-release; `cutting-a-release` is the procedure. Count unchanged at 124._
+_Previous: December 2026 — D-476 added, with a test-code change. **The lesson check**: `LessonCheckLiveTests` reads every page_
 _under `docs/learn/`, judges its blocks by D-430's verdict and holds each placeholder to one way of waiting. It reports_
 _on a pull request and passes; `release.yml` runs it in `enforce` mode in a job the build needs. The final project_
 _needs no exception. `docs/learn/**` is in the `docs` tier. R-122 closed. Count unchanged at 124._
