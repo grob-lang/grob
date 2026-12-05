@@ -151,15 +151,16 @@ push. A re-run between the check and the deletions could publish the draft that 
 about to be deleted.
 
 A failed run does not prove the release is unpublished: the publishing step can take
-effect while the run still reports a failure. Before a tag is deleted below, check its
-release:
+effect while the run still reports a failure. After any failed run, check its release
+before following the rule for its kind below:
 
 ```bash
 gh release view v0.10.0-beta.2 --json isDraft --jq .isDraft
 ```
 
-`true` means a draft: delete it first (`gh release delete v0.10.0-beta.2 --yes`), then
-the tag. "release not found" means no release was made, so delete the tag alone.
+`true` means a draft: delete the draft (`gh release delete v0.10.0-beta.2 --yes`), then
+follow the rule for the tag's kind. "release not found" means no release was made:
+follow the rule for the tag's kind. Either way a candidate's tag stays where it is.
 `false` means it published: delete nothing and follow the last rule below.
 
 - **A candidate**: fix on `main` and cut the next number. A candidate number is cheap,

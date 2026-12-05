@@ -309,7 +309,8 @@ release is cut, at each sprint close beside the QA cold-read (D-475). In order:
 The candidates are `v0.N.0-rc.1` and one more for each round of edits the learner pass
 needs; the release, `v0.N.0`, is tagged on the last candidate's commit. Before the
 sweep, each planned increment's close has cut a beta, `v0.N.0-beta.K`, which carries no
-sweep and on which the lesson check only reports (D-477). The written procedure is the
+sweep and on which the lesson check only reports (D-477). Sprint 12 is the exception: its
+tags are `v1.0.0-beta.K`, `v1.0.0-rc.M` and `v1.0.0` (D-329). The written procedure is the
 `cutting-a-release` skill.
 
 ### 9.2 The check
