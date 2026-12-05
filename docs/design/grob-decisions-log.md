@@ -21006,8 +21006,8 @@ first: any other tag fails before anything is built, and the tag's kind sets the
 check's mode and the pre-release flag, so a candidate can no longer publish as a full
 release, as R-124 found. It accepts the sprints the scheme names and no others: Sprints
 9 to 11 as `v0.9` to `v0.11`, and Sprint 12 as `v1.0`. A tag for an earlier sprint is old
-code, or a fix release cut from a `main` that has moved on, and a version after v1.0
-waits for a decision that names it. The check sees the tag alone: whether its number is
+code or a fix release cut from a `main` that has moved on. A version after v1.0 waits
+for a decision that names it. The check sees the tag alone: whether its number is
 free, whether a beta's number matches its increment and whether it points at the right
 commit are left to the procedure's checklist. `ReleaseTagTests` pins the accepted and
 refused tags, the outputs and the workflow's use of them.
