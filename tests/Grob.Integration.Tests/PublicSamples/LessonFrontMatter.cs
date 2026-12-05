@@ -1,0 +1,66 @@
+using System.Text.RegularExpressions;
+
+using Grob.Integration.Tests.ErrorExamples;
+
+namespace Grob.Integration.Tests.PublicSamples;
+
+/// <summary>
+/// The front matter of a page under <c>docs/learn/</c> (<c>grob-learning-path.md</c> §3.2 and §4),
+/// read for the three keys the lesson check uses. A page with no front matter, or with no
+/// <c>status</c>, is a written page. Other keys, such as <c>title</c>, are not read.
+/// </summary>
+/// <param name="Status">The <c>status</c> value, or null when absent.</param>
+/// <param name="WaitsFor">The <c>waits-for</c> value, or null when absent.</param>
+/// <param name="Needs">The <c>needs</c> list, or null when absent or malformed.</param>
+/// <param name="Problems">Each malformation, in the order found.</param>
+internal sealed partial record LessonFrontMatter(
+        string? Status, string? WaitsFor, IReadOnlyList<string>? Needs, IReadOnlyList<string> Problems) {
+    private const string Delimiter = "---";
+    private const string PlaceholderStatus = "placeholder";
+
+    [GeneratedRegex(@"^\[(?<items>.*)\]$")]
+    private static partial Regex ListPattern();
+
+    /// <summary>The page is a placeholder (§3.2).</summary>
+    public bool IsPlaceholder => Status == PlaceholderStatus;
+
+    public static LessonFrontMatter Parse(string text) {
+        string[] lines = ErrorExampleMaster.SplitLines(text);
+        if (lines.Length == 0 || lines[0] != Delimiter) {
+            return new LessonFrontMatter(null, null, null, []);
+        }
+
+        int close = Array.IndexOf(lines, Delimiter, 1);
+        if (close < 0) {
+            return new LessonFrontMatter(null, null, null,
+                ["the front matter opened on line 1 is never closed with a '---' line"]);
+        }
+
+        var values = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (string line in lines[1..close]) {
+            int colon = line.IndexOf(':');
+            if (colon > 0) {
+                values[line[..colon].Trim()] = line[(colon + 1)..].Trim();
+            }
+        }
+
+        var problems = new List<string>();
+        string? status = values.GetValueOrDefault("status");
+        if (status is not null && status != PlaceholderStatus) {
+            problems.Add($"status '{status}' is not '{PlaceholderStatus}'; a written page carries no status");
+        }
+
+        return new LessonFrontMatter(status, values.GetValueOrDefault("waits-for"), ParseNeeds(values, problems), problems);
+    }
+
+    private static List<string>? ParseNeeds(Dictionary<string, string> values, List<string> problems) {
+        if (!values.TryGetValue("needs", out string? needs)) {
+            return null;
+        }
+        if (ListPattern().Match(needs) is not { Success: true } list) {
+            problems.Add($"needs '{needs}' is not a bracketed list; write it as [fs], [json, csv] or []");
+            return null;
+        }
+        return [.. list.Groups["items"].Value.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)];
+    }
+}

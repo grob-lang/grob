@@ -1,0 +1,80 @@
+using Xunit;
+
+namespace Grob.Integration.Tests.PublicSamples;
+
+/// <summary>
+/// A lesson page's front matter (<c>grob-learning-path.md</c> §3.2 and §4): the three keys the
+/// lesson check reads, <c>status</c>, <c>waits-for</c> and <c>needs</c>, and each way they are
+/// malformed.
+/// </summary>
+public sealed class LessonFrontMatterTests {
+    [Fact]
+    public void Parse_Placeholder_ReadsAllThreeKeys() {
+        LessonFrontMatter fm = LessonFrontMatter.Parse(
+            "---\ntitle: JSON and CSV\nsidebar_position: 12\nstatus: placeholder\nwaits-for: R-117\nneeds: [json, csv]\n---\n\n# JSON\n");
+
+        Assert.True(fm.IsPlaceholder);
+        Assert.Equal("R-117", fm.WaitsFor);
+        Assert.Equal(["json", "csv"], fm.Needs);
+        Assert.Empty(fm.Problems);
+    }
+
+    [Fact]
+    public void Parse_EmptyNeeds_IsAnEmptyList() {
+        LessonFrontMatter fm = LessonFrontMatter.Parse("---\nstatus: placeholder\nneeds: []\n---\n");
+
+        Assert.NotNull(fm.Needs);
+        Assert.Empty(fm.Needs);
+        Assert.Empty(fm.Problems);
+    }
+
+    [Fact]
+    public void Parse_WrittenPage_IsNotAPlaceholder() {
+        LessonFrontMatter fm = LessonFrontMatter.Parse("---\ntitle: Strings\nsidebar_position: 2\n---\n\n# Strings\n");
+
+        Assert.False(fm.IsPlaceholder);
+        Assert.Null(fm.WaitsFor);
+        Assert.Null(fm.Needs);
+        Assert.Empty(fm.Problems);
+    }
+
+    [Fact]
+    public void Parse_NoFrontMatter_IsAWrittenPageWithNoProblem() {
+        LessonFrontMatter fm = LessonFrontMatter.Parse("# Strings\n\n---\n");
+
+        Assert.False(fm.IsPlaceholder);
+        Assert.Empty(fm.Problems);
+    }
+
+    [Fact]
+    public void Parse_UnclosedFrontMatter_IsAProblem() {
+        LessonFrontMatter fm = LessonFrontMatter.Parse("---\nstatus: placeholder\n# Files\n");
+
+        Assert.False(fm.IsPlaceholder);
+        Assert.Equal(["the front matter opened on line 1 is never closed with a '---' line"], fm.Problems);
+    }
+
+    [Fact]
+    public void Parse_UnbracketedNeeds_IsAProblem() {
+        LessonFrontMatter fm = LessonFrontMatter.Parse("---\nstatus: placeholder\nneeds: fs\n---\n");
+
+        Assert.Null(fm.Needs);
+        Assert.Equal(["needs 'fs' is not a bracketed list; write it as [fs], [json, csv] or []"], fm.Problems);
+    }
+
+    [Fact]
+    public void Parse_UnknownStatus_IsAProblem() {
+        LessonFrontMatter fm = LessonFrontMatter.Parse("---\nstatus: placholder\n---\n");
+
+        Assert.False(fm.IsPlaceholder);
+        Assert.Equal(["status 'placholder' is not 'placeholder'; a written page carries no status"], fm.Problems);
+    }
+
+    [Fact]
+    public void Parse_LineWithNoColon_IsIgnored() {
+        LessonFrontMatter fm = LessonFrontMatter.Parse("---\nstatus: placeholder\n\nwaits-for: R-115\n---\n");
+
+        Assert.Equal("R-115", fm.WaitsFor);
+        Assert.Empty(fm.Problems);
+    }
+}

@@ -13,7 +13,7 @@ sit on top of the C# host-code rules in `src/CLAUDE.md`.
 | `Grob.Compiler.Tests`    | **Source → assert emitted bytecode.** Highest-priority surface. Also runs the validation scripts | Unit        |
 | `Grob.Vm.Tests`          | Hand-constructed `Chunk` → assert execution result             | Unit        |
 | `Grob.Stdlib.Tests`      | Build a catalogue from a plugin, run a VM over it → assert output | Unit        |
-| `Grob.Integration.Tests` | `.grob` source → assert stdout, stderr and exit code; the error-examples harness and the public samples gate | Integration |
+| `Grob.Integration.Tests` | `.grob` source → assert stdout, stderr and exit code; the error-examples harness, the public samples gate and the lesson check | Integration |
 | `Grob.Consistency.Tests` | The corpus against the code: error-code count, decisions-log lockstep, catalogue guards, solution membership (via `tooling/Grob.DriftCheck`) | Consistency |
 | `Grob.Torture.Tests`     | The crash oracle (`tooling/Grob.Torture`, D-451, D-453): each finding class and allowed outcome, the fakes, the mutator, the generator, the campaign and the CI slice; `docs/dev/crash-oracle.md` covers running it and keeping the slice green | Oracle |
 

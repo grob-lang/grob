@@ -68,8 +68,8 @@ it does not teach anything the path does not.
 
 ### 3.1 Teach what runs
 
-Every `grob` block under `docs/learn/` passes the public-samples gate (D-430), once
-R-122 extends the gate there. A written lesson carries no excused block and no
+Every `grob` block under `docs/learn/` passes the lesson check (D-476), which judges it
+by the public-samples gate's verdict (D-430). A written lesson carries no excused block and no
 `blocked-by` block: everything it shows compiles and runs. A lesson that teaches code
 the compiler rejects is worse than no lesson.
 
@@ -77,8 +77,6 @@ The rule is held at each release (D-475). On a pull request the lesson check rep
 what it finds and never fails, so a change to the language is never held for a lesson;
 a release publishes nothing while the check finds anything. Between releases a lesson
 can fall behind the compiler by one release at most, and the next sweep repairs it.
-
-Until R-122 lands, no `grob` block is committed under `docs/learn/`.
 
 ### 3.2 Placeholders
 
@@ -111,8 +109,15 @@ passes it until both land. Keeping each such block to its own feature is a revie
 rule. The *Imports and plugins* placeholder, blocked by its row, therefore shows
 `import` lines alone, not calls into a plugin namespace, which would be excused.
 
+**The final project waits for `fs` and `param`** and needs no exception. Its `needs` is
+empty and its blocks carry `blocked-by=` its row, R-121. Until `fs` lands its blocks
+use `param` alone: a call into `fs` would be excused, the compile would stop there and
+the `param` that keeps the block waiting would never run. Once `fs` is built, a block
+may use both, and it waits on `param` until Sprint 10. `fs` lands at 9C, before
+`param`, so the page cannot fall due early (D-476).
+
 **A placeholder cannot outlive its feature by more than one release.** The lesson
-check fails a placeholder page that has blocks but none excused or blocked: what it
+check fails a placeholder page whose blocks all run, none excused, blocked or failing: what it
 waits for has landed, so the lesson is due at the next release sweep. It also fails a
 placeholder page with no block, which would otherwise escape that check. The sweep
 that writes the lesson removes `status: placeholder` and closes the row.
@@ -304,27 +309,39 @@ R-124's.
 
 ### 9.2 The check
 
-R-122 is the increment that makes these rules enforceable:
+The lesson check (D-476) makes these rules enforceable. It is
+`LessonCheckLiveTests` in `Grob.Integration.Tests`, beside the public-samples gate:
 
-- the public-samples gate reads every Markdown file under `docs/learn/`;
-- the check runs in two modes: on a pull request it reports what it finds and never
-  fails; `release.yml` runs it before publishing and publishes nothing while it finds
-  anything (D-475);
-- `docs/learn/**` joins the `docs` tier in `tooling/change-tiers.json` (D-466), so the
+- it reads every Markdown file under `docs/learn/` and judges each `grob` block by the
+  public-samples gate's verdict, its info string by the gate's grammar and each page by
+  the gate's near-miss guard;
+- it runs in two modes, chosen by `GROB_LESSON_CHECK`: unset, on a pull request, it
+  writes what it finds to the test output and the job's step summary and passes;
+  `release.yml` sets it to `enforce` in a job the build waits on, so a release publishes
+  nothing while the check finds anything (D-475);
+- `docs/learn/**` is in the `docs` tier in `tooling/change-tiers.json` (D-466), so the
   check runs on every pull request, a sweep's own among them;
-- a guard fails a placeholder page that has blocks but none excused or blocked; a
-  placeholder page with no block, save the tooling lesson, the one entry in the
-  guard's closed list; a placeholder page with no `waits-for`, or one naming a row
-  other than the open row whose completion criterion names the page's path; a block on a placeholder page excused for a namespace outside the
-  page's `needs`, or carrying `blocked-by=` a row other than its `waits-for`; a block
-  carrying `blocked-by` on a page whose `needs` names namespaces, or an unmarked
-  block on a page whose `needs` is empty; and a
+- a guard fails a placeholder page whose blocks all run; a placeholder page with no
+  block, save the tooling lesson, the one entry in the guard's closed list; a
+  placeholder page with no `waits-for`, or one naming a row other than an open row
+  whose completion criterion names the page's path; a placeholder page with no
+  `needs`; a `fragment` block on a placeholder page; a block on a placeholder page
+  excused for a namespace outside the page's `needs`, or carrying `blocked-by=` a row
+  other than its `waits-for`; a block carrying `blocked-by` on a page whose `needs`
+  names namespaces, or an unmarked block on a page whose `needs` is empty; and a
   written page carrying an excused or `blocked-by` block;
 - tests show the tooling placeholder passing with no block while any other
-  placeholder with no block, or with blocks that all run, fails, and a *Files*
+  placeholder with no block, or with blocks that all run, fails; a *Files*
   placeholder failing when one of its blocks is excused for `json`, when it waits
   for R-116, an open row that is not its own, and when a block using `fs` and `param`
-  carries `blocked-by=R-115`.
+  carries `blocked-by=R-115`; and the final-project placeholder passing with a
+  `param` block blocked by R-121, and failing with a block that also calls `fs`
+  before `fs` lands.
+
+Two open rows can name one page: R-117 and R-125 both name lesson 12, the one for the
+lesson and the other for `mapAs<T>` after it. A placeholder's `waits-for` may name
+either, and the guard lists every open row that names the page when it names
+neither.
 
 -----
 

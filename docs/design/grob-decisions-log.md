@@ -472,6 +472,7 @@ ubiquity not quality. Python owns education but is dynamically typed. Grob targe
 | D-473 | December 2026 | Compiler — type checker, constant folding; Error codes; Deferred Work Register | **A constant whose fold faults is E0207; an index on a value with no index is E0018, and an index of the wrong kind is E0001 or E0104.** The checker folds each `const` with the `ConstantFolder` the compiler inlines it with, and a fold that overflows an `int` or divides an `int` or a `float` by zero is E0207 at the operation, where the compiler stopped with an internal error or folded to Infinity or NaN. The folder widens an `int` beside a `float` and compares `==` by IEEE 754, as at run time. `VisitIndex`, which every form of an index resolves through, refuses a receiver of a known type other than an array or a map with E0018, a nullable array or map or a `nil` receiver with E0101 unless narrowed, and an array index other than `int` or a map key other than `string` with E0001, or E0104 when nullable; an unknown receiver or index is not checked. Rejected: reusing the runtime codes, folding E0207 into E0205 and E0018 into E0001. Refines D-273, D-278, D-289, D-293 and D-448. R-68, R-75 and R-93 closed; R-76 extended. Count 122 → 124. |
 | D-474 | December 2026 | Documentation — learning path; Testing — public samples gate; Tooling — change tiers; Strategy — agentic development; Deferred Work Register | **The learning path, by owner decision**: a quick start, an ordered path of lessons and an agent track under `docs/learn/`, authorised by `grob-learning-path.md`. **Teach what runs**: every `grob` block there passes the public-samples gate, extended by R-122; a written lesson carries no excused and no `blocked-by` block. **Placeholders**: a page with `status: placeholder`, `waits-for:` its register row and `needs:` the unbuilt namespaces it waits for, holding complete blocks of the code it will teach, excused only for those namespaces or, where it needs none, blocked only by its own row; the gate fails one whose blocks all run, and one with no block save the tooling lesson. The agent track has no placeholders. Rows, not a sprint token, because `blocked-by` names an open row. **One source**: the agent track is cut from the path's gated examples and is the source of R-50's skill and OQ-020's kit. Docs platform not decided. Refines D-430, D-434, D-444 and D-466. Files R-115 to R-123; refines R-50; annotates OQ-020. No source change; count unchanged at 124. Superseded in part by D-475. |
 | D-475 | December 2026 | Documentation — learning path; Process — releases; Testing — public samples gate; Tooling — change tiers; Deferred Work Register | **Lessons are written and tested in a release sweep, never with a change, by owner decision**: development is never held for a lesson. A release is cut at each sprint close, beside the QA cold-read; the first sweep is at 9C's close. The sweep: report, write and fix, release candidate, Chris's learner pass against it, release. The lesson check reports on a pull request and never fails; `release.yml` runs it and publishes nothing while it finds anything. Lessons drift by one release at most. `docs/learn/**` stays in the `docs` tier, so the check runs on every pull request. Rejected: D-474's per-PR guard, which tied each feature merge to a lesson and a learner pass, and a guard that never blocks. Supersedes D-474 in part; refines D-430 and D-466. R-115 to R-123 re-owned, lesson 12's `mapAs<T>` moved to R-125 and the final project to the sweep after Sprint 10; R-124 filed for the release procedure. No source change; count unchanged at 124. |
+| D-476 | December 2026 | Testing — public samples gate; Documentation — learning path; Process — releases; Tooling — change tiers; Deferred Work Register | **The lesson check**: `LessonCheckLiveTests` reads every page under `docs/learn/`, judges each block by D-430's verdict and holds each page to the placeholder guard. Unset, `GROB_LESSON_CHECK` reports to the test output and the step summary and passes; `release.yml` sets it to `enforce` in a job the build needs; any other value fails. A placeholder is due when its blocks all run; `waits-for` may name any open row whose criterion names the page (R-117 and R-125 both name lesson 12); a `fragment` on a placeholder fails. The final project needs no exception: its blocks use `param` alone until `fs` lands at 9C. `docs/learn/**` is in the `docs` tier. Rejected: a dynamic skip, a separate tool and a final-project exception. Refines D-430, D-466 and D-475. R-122 closed. No source change; count unchanged at 124. |
 
 ---
 
@@ -20904,6 +20905,57 @@ Cites D-430 (the gate), D-466 (change tiers) and D-474 (the learning path).
 
 ---
 
+### D-476 — The lesson check reads `docs/learn/`, reports on a pull request and blocks a release; R-122 closed (December 2026)
+
+Area: Testing — public samples gate; Documentation — learning path; Process — releases; Tooling — change tiers; Deferred Work Register
+Supersedes: none
+Superseded by: none
+Refines: D-430, D-466, D-475
+
+**The decision.** The lesson check D-475 names is `LessonCheckLiveTests` in
+`Grob.Integration.Tests`, beside the public-samples gate and built from its parts. It reads
+every Markdown file under `docs/learn/` and judges each `grob` block by D-430's verdict, its
+info string by the gate's grammar and each page by the gate's near-miss guard. It then holds
+each page to the placeholder guard of `grob-learning-path.md` §3.2 and §9.2. The README and
+wiki pages stay in the gate's blocking per-block cases; lesson pages are the check's alone.
+
+**Two modes.** `GROB_LESSON_CHECK` chooses. Unset, as on every pull request, the check writes
+its findings to the test output and to the job's step summary, and passes. `release.yml` runs
+it with the variable set to `enforce` in a `lesson-check` job that the build job needs, so a
+release builds and publishes nothing while the check finds anything. Any other value fails
+the run, so a misspelt mode cannot let a release through. A test pins the filter
+`release.yml` uses, the variable and the build's dependency on the job, so renaming the test
+cannot leave the job running no test. `docs/learn/**` joins the `docs` tier, with a
+`ChangeTierTests` case and a place among the prefixes no `inert` pattern may match.
+
+**Three readings of R-122's criterion.** A placeholder falls due when its blocks all run,
+none excused, blocked or failing: a block that fails is reported in its own right and is no
+sign that the feature landed. A placeholder's `waits-for` may name any open row whose
+completion criterion names the page, since R-117 and R-125 both name lesson 12; when it names
+none, the finding lists every row that does. A placeholder with no `needs` is reported once,
+and its blocks are not judged against a list it lacks. The check also fails a `fragment`
+block on a placeholder, which §3.2 already forbade without a check.
+
+**The final project needs no exception.** A `param` declaration compiles today and fails at
+run time, while a call into `fs` stops the compile as an excused E1001, so a block using both
+is excused and never reaches the `param`. The final-project placeholder therefore has an
+empty `needs`, and its blocks carry `blocked-by=R-121` and use `param` alone until `fs`
+lands; afterwards a block may use both. `fs` lands at 9C, before `param` in Sprint 10, so the
+page cannot fall due early. Tests show the `param` block passing and a block that also calls
+`fs` failing.
+
+**Why.** Rejected: a dynamic skip in report mode, which xUnit 2.9.3 does not offer and which
+would bury findings among skipped tests; a separate command-line tool, which would duplicate
+the gate's extractor, grammar, runner and verdict; and a closed-list exception for the final
+project, which the order of 9C and Sprint 10 makes unnecessary.
+
+**Rows.** R-122 closed. No source change; count unchanged at 124.
+
+Cites D-430 (the gate), D-466 (change tiers), D-474 (the learning path) and D-475 (the
+release sweep).
+
+---
+
 
 ## Post-MVP Decisions
 
@@ -21114,7 +21166,7 @@ _(Full detail in `grob-vm-architecture.md`)_
 | `grob-open-questions.md`                             | Open and resolved design questions with full rationale                                                 |
 | `grob-tooling-strategy.md`                           | LSP, syntax highlighting, VS Code extension — phased plan                                              |
 | `grob-agentic-strategy.md`                           | Agentic development strategy — diagnostics contract, context kit, trust modes, benchmark (D-434)       |
-| `grob-learning-path.md`                              | Learning path — quick start, lessons, agent track, the placeholder rule and the release sweep (D-474, D-475) |
+| `grob-learning-path.md`                              | Learning path — quick start, lessons, agent track, the placeholder rule, the release sweep and the lesson check (D-474 to D-476) |
 | `grob-error-codes.md`                                | Error-code registry — every code, its category and its stability (ADR-0017)                            |
 | `grob-formatter-specification.md`                    | `grob fmt` specification — layout rules, §3.5's trailing-comma constructs                              |
 | `grob-grobc-format.md`                               | `.grobc` compiled-bytecode format — the wire contract `OpCode` is held to (ADR-0013)                   |
@@ -21134,7 +21186,11 @@ _(Full detail in `grob-vm-architecture.md`)_
 ---
 
 _This document is the authoritative decisions record for Grob._
-_December 2026 — D-475 added, documentation only. **Lessons are written and tested in a release sweep, never with a_
+_December 2026 — D-476 added, with a test-code change. **The lesson check**: `LessonCheckLiveTests` reads every page_
+_under `docs/learn/`, judges its blocks by D-430's verdict and holds each placeholder to one way of waiting. It reports_
+_on a pull request and passes; `release.yml` runs it in `enforce` mode in a job the build needs. The final project_
+_needs no exception. `docs/learn/**` is in the `docs` tier. R-122 closed. Count unchanged at 124._
+_Previous: December 2026 — D-475 added, documentation only. **Lessons are written and tested in a release sweep, never with a_
 _change**: a release is cut at each sprint close. Before it the sweep writes the lessons that are due and fixes_
 _broken lesson code, and Chris works them through against a release candidate; `release.yml` refuses to publish_
 _while the lesson check finds anything. On a pull request the check only reports. Supersedes D-474 in part. R-115 to_

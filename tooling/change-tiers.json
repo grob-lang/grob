@@ -4,6 +4,7 @@
     "docs/design/*.md",
     "docs/wiki/**",
     "docs/errors/**",
+    "docs/learn/**",
     "README.md"
   ],
   "inert": [
