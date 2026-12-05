@@ -134,6 +134,16 @@ public sealed class LessonCheckTests {
     }
 
     [Fact]
+    public void Files_CleanBlockBesideAnExcusedOne_Fails() {
+        string text = Placeholder("waits-for: R-115\nneeds: [fs]\n", ("", FsBlock), ("", RunningBlock));
+
+        Assert.Equal(
+            [$"{Block(Files, text, 1)}: runs clean on a placeholder whose needs is [fs]; " +
+             "a page that waits for namespaces holds only blocks excused for them"],
+            Check(Files, text));
+    }
+
+    [Fact]
     public void Files_FsAndParamBlockBlockedByItsOwnRow_Fails() {
         string text = Placeholder("waits-for: R-115\nneeds: [fs]\n", ("blocked-by=R-115", FsAndParamBlock));
         string block = Block(Files, text);

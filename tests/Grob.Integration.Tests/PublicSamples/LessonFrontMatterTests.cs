@@ -71,6 +71,25 @@ public sealed class LessonFrontMatterTests {
     }
 
     [Fact]
+    public void Parse_QuotedValues_ReadAsTheirBareForms() {
+        // YAML accepts a quoted scalar, and a renderer such as Docusaurus reads YAML.
+        LessonFrontMatter fm = LessonFrontMatter.Parse(
+            "---\nstatus: \"placeholder\"\nwaits-for: 'R-117'\nneeds: [\"json\", 'csv']\n---\n");
+
+        Assert.True(fm.IsPlaceholder);
+        Assert.Equal("R-117", fm.WaitsFor);
+        Assert.Equal(["json", "csv"], fm.Needs);
+        Assert.Empty(fm.Problems);
+    }
+
+    [Fact]
+    public void Parse_UnmatchedQuote_IsKept() {
+        LessonFrontMatter fm = LessonFrontMatter.Parse("---\nwaits-for: \"R-117\n---\n");
+
+        Assert.Equal("\"R-117", fm.WaitsFor);
+    }
+
+    [Fact]
     public void Parse_LineWithNoColon_IsIgnored() {
         LessonFrontMatter fm = LessonFrontMatter.Parse("---\nstatus: placeholder\n\nwaits-for: R-115\n---\n");
 

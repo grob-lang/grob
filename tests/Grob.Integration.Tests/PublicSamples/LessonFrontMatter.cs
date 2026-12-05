@@ -40,7 +40,7 @@ internal sealed partial record LessonFrontMatter(
         foreach (string line in lines[1..close]) {
             int colon = line.IndexOf(':');
             if (colon > 0) {
-                values[line[..colon].Trim()] = line[(colon + 1)..].Trim();
+                values[line[..colon].Trim()] = Unquote(line[(colon + 1)..].Trim());
             }
         }
 
@@ -61,6 +61,11 @@ internal sealed partial record LessonFrontMatter(
             problems.Add($"needs '{needs}' is not a bracketed list; write it as [fs], [json, csv] or []");
             return null;
         }
-        return [.. list.Groups["items"].Value.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)];
+        return [.. list.Groups["items"].Value.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Select(Unquote)];
     }
+
+    /// <summary>A YAML scalar in matching single or double quotes reads as its bare form.</summary>
+    private static string Unquote(string value) =>
+        value.Length >= 2 && value[0] is '"' or '\'' && value[^1] == value[0] ? value[1..^1] : value;
 }

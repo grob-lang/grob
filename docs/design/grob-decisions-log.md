@@ -20934,7 +20934,11 @@ sign that the feature landed. A placeholder's `waits-for` may name any open row 
 completion criterion names the page, since R-117 and R-125 both name lesson 12; when it names
 none, the finding lists every row that does. A placeholder with no `needs` is reported once,
 and its blocks are not judged against a list it lacks. The check also fails a `fragment`
-block on a placeholder, which §3.2 already forbade without a check.
+block on a placeholder, and a block that runs clean beside one that still waits on a page
+whose `needs` names namespaces, both of which §3.2 already forbade without a check. Where
+every block runs, the one finding that the lesson is due stands for them all. A page whose
+`needs` names two namespaces reports a block using only the first once it lands, until the
+second does; lesson 12's `json` and `csv` both land in 9C, before its sweep.
 
 **The final project needs no exception.** A `param` declaration compiles today and fails at
 run time, while a call into `fs` stops the compile as an excused E1001, so a block using both

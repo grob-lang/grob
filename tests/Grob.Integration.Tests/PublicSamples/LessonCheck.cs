@@ -43,17 +43,19 @@ internal static class LessonCheck {
         }
         findings.AddRange(SampleExtractor.NearMisses(path, text));
 
+        bool pageWaits = blocks.Any(b => b.IsWaiting);
         foreach (JudgedBlock block in blocks) {
-            findings.AddRange(block.Findings.Concat(GuardFindings(frontMatter, block)).Select(f => $"{block.Block.DisplayName}: {f}"));
+            findings.AddRange(block.Findings.Concat(GuardFindings(frontMatter, block, pageWaits))
+                .Select(f => $"{block.Block.DisplayName}: {f}"));
         }
         return findings;
     }
 
-    private static IEnumerable<string> GuardFindings(LessonFrontMatter frontMatter, JudgedBlock block) {
+    private static IEnumerable<string> GuardFindings(LessonFrontMatter frontMatter, JudgedBlock block, bool pageWaits) {
         if (block.Malformed) {
             return [];
         }
-        return frontMatter.IsPlaceholder ? PlaceholderBlockFindings(frontMatter, block) : WrittenBlockFindings(block);
+        return frontMatter.IsPlaceholder ? PlaceholderBlockFindings(frontMatter, block, pageWaits) : WrittenBlockFindings(block);
     }
 
     private static JudgedBlock Judge(SampleBlock block, LessonRegister register, Func<string, SampleRun> run) {
@@ -92,7 +94,7 @@ internal static class LessonCheck {
         }
     }
 
-    private static IEnumerable<string> PlaceholderBlockFindings(LessonFrontMatter frontMatter, JudgedBlock block) {
+    private static IEnumerable<string> PlaceholderBlockFindings(LessonFrontMatter frontMatter, JudgedBlock block, bool pageWaits) {
         IReadOnlyList<string> blockedBy = block.Markers.BlockedBy;
         if (block.Markers.Fragment) {
             yield return "is a fragment on a placeholder page; a placeholder's blocks are complete programs";
@@ -115,6 +117,12 @@ internal static class LessonCheck {
         }
         if (needs.Count > 0 && blockedBy.Count > 0) {
             yield return $"carries blocked-by on a placeholder whose needs is [{string.Join(", ", needs)}]; " +
+                "a page that waits for namespaces holds only blocks excused for them";
+        }
+        // When no block waits, the page-level finding says the lesson is due; one line per block
+        // would repeat it.
+        if (needs.Count > 0 && pageWaits && !block.IsWaiting) {
+            yield return $"runs clean on a placeholder whose needs is [{string.Join(", ", needs)}]; " +
                 "a page that waits for namespaces holds only blocks excused for them";
         }
         if (needs.Count == 0 && blockedBy.Count == 0) {

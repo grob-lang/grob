@@ -328,8 +328,9 @@ The lesson check (D-476) makes these rules enforceable. It is
   `needs`; a `fragment` block on a placeholder page; a block on a placeholder page
   excused for a namespace outside the page's `needs`, or carrying `blocked-by=` a row
   other than its `waits-for`; a block carrying `blocked-by` on a page whose `needs`
-  names namespaces, or an unmarked block on a page whose `needs` is empty; and a
-  written page carrying an excused or `blocked-by` block;
+  names namespaces, or one that runs clean there beside a block that still waits; an
+  unmarked block on a page whose `needs` is empty; and a written page carrying an
+  excused or `blocked-by` block;
 - tests show the tooling placeholder passing with no block while any other
   placeholder with no block, or with blocks that all run, fails; a *Files*
   placeholder failing when one of its blocks is excused for `json`, when it waits
