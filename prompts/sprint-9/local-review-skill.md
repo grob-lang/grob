@@ -93,13 +93,16 @@ branch (never `main`) and confirm PR 1 has merged before session B starts its br
    - the commit CodeRabbit reviewed (the review's `commit_id`) and the base it was reviewed
      against;
    - path, line, severity and category, the title and the body;
-   - **its outcome**: *fixed* (a later commit changed the code at that point, or our reply
-     says so), *pushed back* (we replied with a refusal and CodeRabbit conceded) or *stale*.
-     Read our replies in the thread; `review-pr-comments` writes "Fixed in", "Pushing back:"
-     and "Already handled". A finding with no reply goes in as *unknown*.
+   - **its outcome**: *fixed*, *pushed back* (we replied with a refusal and CodeRabbit
+     conceded), *stale* or *unknown*. Read our replies in the thread; `review-pr-comments`
+     writes "Fixed in", "Pushing back:" and "Already handled". A finding is *fixed* only when
+     our reply says so or when the session has read the later change and confirmed it
+     resolves the defect reported. A later commit that touches the cited line is not enough
+     on its own: it can edit the line and leave the defect. Anything not established goes in
+     as *unknown*.
 
-   Only *fixed* findings count towards recall. A *pushed back* finding that the skill also
-   raises counts as noise, not as a hit.
+   Only *fixed* findings count towards recall. A local finding that matches a *pushed back*
+   or *stale* CodeRabbit finding counts as noise, not as a hit (see the scorer's noise rate).
 
 2. **A replay step** that, for one corpus PR, checks out the reviewed commit in a detached
    worktree **outside the repository working tree** (the scratchpad), runs the review there
@@ -115,9 +118,17 @@ branch (never `main`) and confirm PR 1 has merged before session B starts its br
    session, then Chris on review) confirms or rejects each proposed match. The decisions go
    into a committed **match ledger**, so a re-score is deterministic and a judgement is made
    once. The scorer reports:
-   - **recall**: confirmed matches over *fixed* CodeRabbit findings;
+   - **recall**: the number of distinct *fixed* CodeRabbit findings with at least one
+     confirmed local match, over the number of *fixed* CodeRabbit findings. Two local findings
+     matching one CodeRabbit finding count once;
    - **extra findings**: local findings with no match, each judged *valid* (CodeRabbit missed
      it) or *noise*;
+   - **the local noise rate**: noise findings over all local findings the run reported. Noise
+     findings are the extras judged *noise* plus the local findings matched to a *pushed back*
+     or *stale* CodeRabbit finding. A local finding matched only to an *unknown* one is left
+     out of both the numerator and the denominator;
+   - **CodeRabbit's noise rate** on the same PRs: its *pushed back* plus *stale* findings over
+     its findings with a known outcome. *Unknown* findings are left out of both;
    - the figures per PR and per pattern, so a miss shows which lens to strengthen.
 
 The output format is the CodeRabbit CLI's, so the triage steps carry over:
@@ -133,8 +144,12 @@ PRs with checker, compiler and tooling PRs. Split them **before** writing the sk
 - **about 8 held-out PRs**, scored once at the end of session B, after tuning stops.
 
 Hold out the most recent PRs, so the score reflects how the project works now. Commit the
-split to the corpus. The catalogue above was mined from some of these PRs; note which, and
-keep the held-out set clear of them where the counts allow.
+split to the corpus. The catalogue above was mined from some of these PRs (#233 to #262,
+then #288 for pattern 8, #291 and #292 for pattern 9 and #300 for the dependency case); note
+which. **A PR that contributed to the catalogue never goes
+in the held-out set**, since session B shapes the skill with that catalogue. If too few other
+PRs qualify, hold out fewer and state the smaller count as a limitation of the score; do not
+make up the number with catalogue PRs.
 
 ### The baseline
 
@@ -165,7 +180,9 @@ first, red, then green. Route the tests by kind (§3.5). The scripts go under `t
 
 `.claude/skills/local-review/SKILL.md`, invoked before the first push of a branch, which:
 
-1. Takes the diff `main...HEAD` (or a given base) and the list of changed files.
+1. Fetches `origin/main` and takes the diff `origin/main...HEAD` and its list of changed
+   files. A stale local `main` would pull in changes already merged, as `close-session`
+   notes. A given base overrides the default, which the replay step uses.
 2. Runs **lenses in parallel subagents**, each given the diff, the relevant part of the rubric
    and the `.coderabbit.yaml` "do not flag" list. A starting set, to be reshaped by the
    scores:
@@ -178,8 +195,8 @@ first, red, then green. Route the tests by kind (§3.5). The scripts go under `t
    - **correctness**: code, scripts and workflow YAML read for real bugs, including what a
      pinned action or package does when the diff relies on it.
 3. Runs a **verification pass**: each finding is re-checked against the tree by a separate
-   agent, which must cite `file:line` and the evidence, or the finding is dropped.
-   CodeRabbit's noise on this repo is low; the skill's must be too.
+   agent, which must cite `file:line` and the evidence, or the finding is dropped. The noise
+   bar below is CodeRabbit's own rate, so this pass is what keeps the skill under it.
 4. Writes the NDJSON to `.grob-session/local-review/<head-sha>.ndjson` and prints a short
    summary. It posts nothing to GitHub.
 
@@ -192,8 +209,8 @@ Tune on the tuning set only. When tuning stops, score the held-out set **once** 
 as it comes out. The bar:
 
 - **recall of at least 70%** on the held-out set's *fixed* findings;
-- **noise** (extra findings judged *noise*) at or below CodeRabbit's own rate on the same PRs,
-  which is its *pushed back* plus *stale* share;
+- **a local noise rate at or below CodeRabbit's noise rate** on the same PRs, both as the
+  scorer defines them;
 - **better than the baseline** on the tuning set.
 
 If held-out recall comes in below 50% after tuning, stop and report rather than keep tuning.
