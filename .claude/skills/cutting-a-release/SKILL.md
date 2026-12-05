@@ -166,9 +166,11 @@ the tag. "release not found" means no release was made, so delete the tag alone.
   and a pushed tag is never moved.
 - **A beta or a fix release**, whose number is fixed: nothing was published, so Chris
   deletes the tag (`git push origin :refs/tags/v0.10.0-beta.2` and
-  `git tag -d v0.10.0-beta.2`), the fix lands on `main` and the same tag is pushed on
-  the new commit. A fix release is pushed again only while `main` still holds nothing
-  but fixes since the release.
+  `git tag -d v0.10.0-beta.2`). When the failure needed no change to the tree, such as
+  a runner fault, the same tag is pushed again on the same commit. Otherwise the fix
+  lands on `main` and the same tag is pushed on the new commit. A fix release is pushed
+  again on a new commit only while `main` still holds nothing but fixes since the
+  release.
 - **A release**, which sits on the last candidate's commit: Chris deletes the tag the
   same way. When the failure needed no change to the tree, such as a runner fault, the
   same tag is pushed again on the same commit. When it needs a fix, the fix lands on

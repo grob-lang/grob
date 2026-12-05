@@ -21022,8 +21022,9 @@ take effect while the run still reports a failure, so a failed run can leave eit
 or a published release: a tag is deleted only once its release is confirmed a draft or
 absent, and a release that did publish is handled as published. A candidate takes the next `rc` number on the fixed commit,
 since a candidate number is cheap and a pushed tag is never moved. A beta, whose number is
-fixed, has its tag deleted and pushed again on the fixed commit. So does a fix release, but
-only while `main` still holds nothing but fixes since the release; otherwise the fix rides
+fixed, has its tag deleted and pushed again: on the same commit when the failure needed no
+change to the tree, otherwise on the fixed commit. So does a fix release, though a new commit
+is tagged only while `main` still holds nothing but fixes since the release; otherwise the fix rides
 the next sprint's next beta. A release stays on a candidate's commit: when
 the failure needed no change to the tree, its tag is pushed again on the same commit; when
 it needs a fix, the next candidate is cut on the fix, the learner pass covers what changed,
