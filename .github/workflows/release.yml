@@ -5,22 +5,34 @@ on:
     tags: ["v*"]
 
 jobs:
-  # The lesson check (D-475, D-476): every grob block under docs/learn/ runs
-  # and every placeholder waits for its own feature. On a pull request the
-  # check only reports; here it enforces, and nothing is built or published
-  # while it finds anything. LessonCheckLiveTests pins this filter, so a
-  # renamed test cannot leave the job running no test at all.
+  # The tag and lesson checks. The tag check holds the version scheme
+  # (D-477): any tag outside it fails here, before anything is built. It
+  # names the lesson check's mode: a beta carries no lesson sweep, so the
+  # check only reports on it; a candidate and a release enforce it, so
+  # nothing is built or published while it finds anything (D-475, D-476).
+  # LessonCheckLiveTests and ReleaseTagTests pin this job, so a renamed test
+  # cannot leave it running no test at all.
   lesson-check:
-    name: Lesson check
+    name: Tag and lesson check
     permissions:
       contents: read
     runs-on: ubuntu-latest
+    outputs:
+      prerelease: ${{ steps.tag.outputs.prerelease }}
 
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+
+      # The tag reaches the script through the environment, never interpolated
+      # into the command. The step runs under bash, so the variable is $TAG.
+      - name: Check the tag
+        id: tag
+        env:
+          TAG: ${{ github.ref_name }}
+        run: pwsh -NoProfile -File tooling/check-release-tag.ps1 -Tag "$TAG"
 
       - name: Setup .NET
         uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
@@ -32,7 +44,7 @@ jobs:
 
       - name: Run the lesson check
         env:
-          GROB_LESSON_CHECK: enforce
+          GROB_LESSON_CHECK: ${{ steps.tag.outputs.lesson_check }}
         run: >
           dotnet test tests/Grob.Integration.Tests/Grob.Integration.Tests.csproj
           --no-restore
@@ -93,7 +105,7 @@ jobs:
 
   create-release:
     name: Create Release
-    needs: build-release
+    needs: [lesson-check, build-release]
     runs-on: ubuntu-latest
     permissions:
       # contents: write to create GitHub releases and upload assets.
@@ -107,22 +119,6 @@ jobs:
       attestations: write
 
     steps:
-      - name: Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-
-      # The version scheme (D-477): a sprint section's close is vX.Y.0-beta.N,
-      # a complete sprint's candidate vX.Y.Z-rc.N and a complete sprint vX.Y.Z.
-      # Any other tag fails here, before anything is published; a beta or a
-      # candidate publishes as a pre-release. The tag reaches the script through
-      # the environment, never interpolated into the command.
-      - name: Check the tag
-        id: tag
-        env:
-          TAG: ${{ github.ref_name }}
-        run: pwsh -NoProfile -File tooling/check-release-tag.ps1 -Tag "$TAG"
-
       - name: Download all artifacts
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
 
@@ -137,7 +133,8 @@ jobs:
         uses: softprops/action-gh-release@8a0cd651e5b2365bd640854a3fa5dfc70e4875f3 # v3
         with:
           generate_release_notes: true
-          prerelease: ${{ steps.tag.outputs.prerelease }}
+          # A beta or a candidate publishes as a pre-release (D-477).
+          prerelease: ${{ needs.lesson-check.outputs.prerelease }}
           files: |
             win-x64/grob-win-x64.zip
             linux-x64/grob-linux-x64.tar.gz

@@ -1,54 +1,74 @@
 ---
 name: cutting-a-release
-description: The procedure for cutting a Grob release at the close of a sprint section or a whole sprint — the version scheme (a beta for each section, candidates and then the full number for a complete sprint), the release sweep of the lessons (D-475), the tag and what release.yml does with it. Use when a sprint section or a sprint closes, or when asked to cut, tag or prepare a release, a beta or a candidate.
+description: The procedure for cutting a Grob release — a beta at the close of each planned increment, then at the sprint's close the lesson sweep (D-475), the QA cold-read, candidates for Chris's learner pass and the finished release (D-477). Use when an increment or a sprint closes, or when asked to cut, tag or prepare a beta, a candidate, a release or a fix release.
 ---
 
 # Cutting a Release
 
-A release is cut at every close: a beta at the close of each sprint section, and the full
-number at the close of a complete sprint (D-477). Before each one, a sweep writes and
-fixes the lessons under `docs/learn/` and Chris works them through against the binary
-as their first learner (D-475). The version comes from the git tag through MinVer
-(D-329); `release.yml` builds, checks and publishes whatever `v*` tag is pushed.
+Each sprint's tags run in one line (D-477): a beta as each planned increment closes,
+then, at the sprint's close, candidates while the lessons are swept and worked through,
+then the finished release. The version comes from the git tag through MinVer (D-329);
+`release.yml` checks, builds and publishes whatever `v*` tag is pushed.
 
 **Who does what.** Claude runs the report, writes the sweep pull requests and prepares
-the tag command. Chris merges, and Chris pushes every tag: a pushed tag publishes
+each tag command. Chris merges, and Chris pushes every tag: a pushed tag publishes
 binaries to the world, so it is never Claude's to push.
 
 ## The version scheme
 
-| Close | Tag | Published as |
-|---|---|---|
-| A sprint section: 10A, 10B, … | `v0.10.0-beta.1`, `v0.10.0-beta.2`, …, numbered by the section's letter | A GitHub pre-release |
-| A complete sprint's candidate | `v0.10.0-rc.1`, `v0.10.0-rc.2`, … | A GitHub pre-release |
-| A complete sprint | `v0.10.0` | A release |
+Sprint 10, with five planned increments, from start to finish:
 
-- **Only a complete sprint takes a full number.** The last section's close is the
-  sprint's close: it cuts candidates and then `v0.N.0`, not a beta.
-- **Sprint N is `v0.N.0`**, and Sprint 12 is `v1.0.0` (D-329).
-- **Sprint 9 starts late.** 9A and 9B closed without a release, so 9C is
-  `v0.9.0-beta.1`, and 9D, which completes the sprint, is `v0.9.0`.
-- **A beta is its own candidate.** It is already a pre-release, so it needs no
-  candidate in front of it, and a candidate tag after it would sort above it: semver
-  puts `v0.9.0-beta.1.rc.1` above `v0.9.0-beta.1`, and MinVer stamps a binary from the
-  highest tag on its commit. Betas sort below candidates, and candidates below the
-  release, so every tag in a sprint stamps the right version.
-- `tooling/check-release-tag.ps1` holds the scheme. `release.yml` runs it before it
-  publishes and takes the pre-release flag from it; any other tag fails there, and
-  nothing is published.
+| When | Tag | Published as | Lesson check |
+|---|---|---|---|
+| 10A closes | `v0.10.0-beta.1` | Pre-release | Reports |
+| 10B to 10E close | `v0.10.0-beta.2` to `v0.10.0-beta.5` | Pre-release | Reports |
+| The sprint closes: sweep and QA cold-read, then the learner pass begins | `v0.10.0-rc.1` | Pre-release | Enforces |
+| Each round of edits from the learner pass | `v0.10.0-rc.2`, `v0.10.0-rc.3`, … | Pre-release | Enforces |
+| The pass is done | `v0.10.0`, on the last candidate's commit | Release | Enforces |
+| A fix after the release, if one is needed | `v0.10.1` | Release | Enforces |
 
-## Before you start
+- **A beta for each planned increment**, numbered by its place in the sprint. A small
+  fix outside the plan rides the next beta; it gets no tag of its own.
+- **Sprint N is `v0.N.0`.** Sprint 12 is `v1.0.0`, with betas `v1.0.0-beta.N` and
+  candidates `v1.0.0-rc.M` (D-329).
+- **Only the finished sprint takes a full number.** Before v1 a fix release should be
+  rare: the candidate rounds are where problems are meant to surface.
+- **The order is the version order.** Semver sorts every beta below every candidate
+  and every candidate below the release, so MinVer, which stamps a binary from the
+  highest tag on its commit, stamps the release's version when it shares a commit with
+  the last candidate.
+- **A beta carries no lesson sweep.** `release.yml` runs the lesson check on it in
+  report mode, so an increment is never held for a lesson (D-475); a candidate and the
+  release enforce it.
+- `tooling/check-release-tag.ps1` holds the scheme. `release.yml` runs it first: any
+  other tag fails there and nothing is built, and the tag's kind sets the lesson
+  check's mode and the pre-release flag.
 
-1. The close's increments are merged, `main` is green, and the QA cold-read for the
-   close has run or runs beside the sweep.
-2. Pick the tag from the table and check it is free:
-   `git fetch --tags && git tag --list 'v0.10.*'` and `gh release list --limit 10`.
-3. Check the tag against the scheme:
-   `pwsh -NoProfile -File tooling/check-release-tag.ps1 -Tag v0.10.0-beta.1`.
+## At an increment's close: the beta
 
-## 1. Report
+1. The increment's pull requests are merged and `main` is green.
+2. Pick the next beta number, check it is free and that the scheme accepts it:
 
-Run the lesson check over `main` in enforce mode, the mode `release.yml` uses:
+   ```bash
+   git fetch --tags origin && git tag --list 'v0.10.0-*'
+   pwsh -NoProfile -File tooling/check-release-tag.ps1 -Tag v0.10.0-beta.2
+   ```
+
+3. Chris tags `main`'s head and pushes the tag:
+
+   ```bash
+   git tag -a v0.10.0-beta.2 origin/main -m "Grob 0.10.0, beta 2: 10B" && git push origin v0.10.0-beta.2
+   ```
+
+`release.yml` checks the tag, runs the lesson check in report mode, builds both
+platforms, attests the provenance and publishes a pre-release with generated notes. The
+lesson findings are in the run's step summary, for the sweep to pick up later.
+
+## At the sprint's close: the sweep, the candidates and the release
+
+### 1. Report
+
+Run the lesson check over `main` in enforce mode, the mode a candidate uses:
 
 ```bash
 GROB_LESSON_CHECK=enforce dotnet test tests/Grob.Integration.Tests --configuration Release \
@@ -58,76 +78,70 @@ GROB_LESSON_CHECK=enforce dotnet test tests/Grob.Integration.Tests --configurati
 The failure message lists every finding: lesson code that no longer runs, and the
 placeholders whose feature has landed. Also read the open rows R-115 to R-125 in
 `grob-open-questions.md`: each is owned by the sweep after a named feature lands, and a
-row whose feature landed in this close is due now, whether or not the check says so
-(the tooling lesson has no block to fail).
+row whose feature landed this sprint is due now, whether or not the check says so (the
+tooling lesson has no block to fail).
 
-## 2. Write and fix
+### 2. Write and fix, beside the QA cold-read
 
 Write the lessons that are due and fix the code that broke, the agent track with them,
-in one sweep pull request or a few, on a branch such as `docs/learn-sweep-v0.10.0-beta.1`.
+in one sweep pull request or a few, on a branch such as `docs/learn-sweep-v0.10.0`. The
+external QA cold-read runs on the merged sprint at the same time.
 
 - Lessons follow `grob-learning-path.md`: the template in §8, the rules in §3. Grob
   source follows `writing-grob-source`; prose follows `house-style`.
 - A written lesson loses `status: placeholder`, `waits-for` and `needs`, and carries no
   excused and no `blocked-by` block.
 - Each lesson that completes a register row closes it, through `logging-a-decision`.
-- The changes are in the `docs` tier, so CI runs the lesson check in report mode.
-  Run it in enforce mode locally before handing the pull request over: it must find
-  nothing.
+- Run the check in enforce mode locally before handing a pull request over: it must
+  find nothing. CI runs it only in report mode.
+- A defect the QA cold-read finds is fixed on `main` before the first candidate.
 
-## 3. The candidate
+### 3. The first candidate
 
-**A complete sprint.** Once the sweep has merged, Chris tags `main`'s head:
+Once the sweep and the QA fixes have merged, Chris tags `main`'s head `v0.10.0-rc.1` and
+pushes it, as for a beta. `release.yml` enforces the lesson check, so a candidate that
+publishes has lessons that all run.
 
-```bash
-git fetch origin && git tag -a v0.10.0-rc.1 origin/main -m "Grob 0.10.0, candidate 1" && git push origin v0.10.0-rc.1
-```
+### 4. The learner pass
 
-`release.yml` then runs the lesson check in enforce mode, builds both platforms, checks
-the tag, attests the provenance and publishes a GitHub pre-release with generated notes.
+Chris works the new and changed lessons through against the candidate's binary. A lesson
+that does not carry him through an exercise is edited, and a bug in the code is fixed,
+each in a pull request to `main`. Each round of edits ends with the next candidate,
+`rc.2`, `rc.3` and so on, and the pass continues on what changed.
 
-**A sprint section.** The beta is the candidate and the release at once: Chris tags
-`v0.10.0-beta.N` the same way, `release.yml` publishes it as a pre-release, and the
-procedure ends after step 4.
+### 5. The release
 
-## 4. The learner pass
-
-Chris works the new and changed lessons through against the pre-release binary. A lesson
-that does not carry him through an exercise is edited, in a pull request to `main`;
-readers see `main`, so the edit reaches them at once, and the next tag carries it.
-
-A bug in the code, not the lesson, is fixed on `main` like any other. For a complete
-sprint, cut the next candidate, `rc.2`, and repeat the pass on what changed. For a beta,
-the fix ships in the next tag.
-
-## 5. The release (a complete sprint)
-
-Run the report again on `main`'s head; it must find nothing. Chris tags that commit
+When a round needs no edit, the pass is done. Chris tags the last candidate's commit
 `v0.10.0` and pushes it; `release.yml` publishes the release, which GitHub marks as the
 latest.
 
+## A fix after the release
+
+A defect that cannot wait for the next sprint is fixed on `main` in a pull request, and
+Chris tags `v0.10.1`, which enforces the lesson check like any release. It has no beta
+and no candidate.
+
 ## When a run fails
 
-`release.yml` publishes nothing when the lesson check, the build or the tag check fails,
+`release.yml` publishes nothing when the tag check, the lesson check or the build fails,
 but the tag is already pushed.
 
-- **A candidate**: fix on `main` and cut the next number, `rc.2`. A candidate number is
-  cheap, and a pushed tag is never moved.
-- **A beta or a release**, whose number is fixed by the section or the sprint: nothing
-  was published, so Chris deletes the tag (`git push origin :refs/tags/v0.10.0-beta.1`
-  and `git tag -d v0.10.0-beta.1`), the fix lands on `main` and the same tag is pushed
-  on the new commit.
+- **A candidate**: fix on `main` and cut the next number. A candidate number is cheap,
+  and a pushed tag is never moved.
+- **A beta, a release or a fix release**, whose number is fixed: nothing was published,
+  so Chris deletes the tag (`git push origin :refs/tags/v0.10.0-beta.2` and
+  `git tag -d v0.10.0-beta.2`), the fix lands on `main` and the same tag is pushed on
+  the new commit.
 - **A tag outside the scheme**: delete it the same way and push the right one.
-- **Once a tag has published**, it is never deleted or moved. A broken beta is
-  followed by the next close's tag; a broken release by a patch, `v0.10.1`.
+- **Once a tag has published**, it is never deleted or moved. A broken beta is followed
+  by the next beta; a broken release by a fix release.
 
 ## Checklist
 
-- [ ] Tag chosen from the table, free, and accepted by `check-release-tag.ps1`
-- [ ] Lesson check run in enforce mode on `main`; every finding fixed in the sweep
-- [ ] Rows R-115 to R-125 whose feature landed this close are written and closed
-- [ ] Sweep merged; enforce run finds nothing on `main`'s head
-- [ ] Complete sprint: candidate tagged, pre-release published, learner pass done,
-      the full number tagged on a commit the check passes
-- [ ] Sprint section: beta tagged, pre-release published, learner pass done
-- [ ] Lesson edits from the learner pass merged to `main`
+- [ ] Each tag checked free and accepted by `check-release-tag.ps1` before it is pushed
+- [ ] A beta at each planned increment's close; small fixes left to ride the next one
+- [ ] At the sprint's close: the report run, the due lessons written and the broken code
+      fixed, the rows they complete closed, the QA cold-read's defects fixed
+- [ ] Enforce run finds nothing on `main` before `rc.1`
+- [ ] A candidate for each round of the learner pass, until a round needs no edit
+- [ ] The release tagged on the last candidate's commit

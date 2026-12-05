@@ -74,8 +74,9 @@ by the public-samples gate's verdict (D-430). A written lesson carries no excuse
 the compiler rejects is worse than no lesson.
 
 The rule is held at each release (D-475). On a pull request the lesson check reports
-what it finds and never fails, so a change to the language is never held for a lesson;
-a release publishes nothing while the check finds anything. Between releases a lesson
+what it finds and never fails, so a change to the language is never held for a lesson,
+and an increment's beta reports in the same way; a candidate and a sprint's release
+publish nothing while the check finds anything (D-477). Between releases a lesson
 can fall behind the compiler by one release at most, and the next sweep repairs it.
 
 ### 3.2 Placeholders
@@ -291,8 +292,7 @@ Solutions sit on the lesson page so the gate covers them with no new machinery.
 ### 9.1 The release sweep
 
 Lessons are written, fixed and tested in a release sweep, the last step before a
-release is cut, at the close of each sprint section and each sprint, beside the QA
-cold-read (D-475, D-477). In order:
+release is cut, at each sprint close beside the QA cold-read (D-475). In order:
 
 1. **Report.** Run the lesson check. It lists lesson code that no longer runs and the
    placeholders whose feature has landed.
@@ -305,10 +305,11 @@ cold-read (D-475, D-477). In order:
 5. **Release.** Tag the release. `release.yml` runs the lesson check and publishes
    nothing while it finds anything.
 
-A sprint section's close cuts a beta, `v0.N.0-beta.K` for its K-th section, which is
-its own candidate: steps 3 and 5 are one tag, published as a pre-release. A complete
-sprint cuts candidates, `v0.N.0-rc.M`, and then `v0.N.0` (D-477). The written
-procedure is the `cutting-a-release` skill.
+The candidates are `v0.N.0-rc.1` and one more for each round of edits the learner pass
+needs; the release, `v0.N.0`, is tagged on the last candidate's commit. Before the
+sweep, each planned increment's close has cut a beta, `v0.N.0-beta.K`, which carries no
+sweep and on which the lesson check only reports (D-477). The written procedure is the
+`cutting-a-release` skill.
 
 ### 9.2 The check
 
@@ -320,8 +321,9 @@ The lesson check (D-476) makes these rules enforceable. It is
   the gate's near-miss guard;
 - it runs in two modes, chosen by `GROB_LESSON_CHECK`: unset, empty or `report`, as on
   a pull request, it writes what it finds to the test output and the job's step summary
-  and passes; `release.yml` sets it to `enforce` in a job the build waits on, so a
-  release publishes nothing while the check finds anything (D-475); any other value
+  and passes; `release.yml` runs it in a job the build waits on, in the mode the tag's
+  kind names: report on a beta, `enforce` on a candidate or a release, which then
+  publishes nothing while the check finds anything (D-475, D-477); any other value
   fails the run;
 - `docs/learn/**` is in the `docs` tier in `tooling/change-tiers.json` (D-466), so the
   check runs on every pull request that changes a lesson, a sweep's own among them, and
