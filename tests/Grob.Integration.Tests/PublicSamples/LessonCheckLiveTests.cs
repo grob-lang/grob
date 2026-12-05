@@ -34,13 +34,14 @@ public sealed class LessonCheckLiveTests(ITestOutputHelper output) {
     }
 
     [Fact]
-    public void ReleaseWorkflow_RunsTheLiveCheckInEnforceModeBeforeBuilding() {
+    public void ReleaseWorkflow_RunsTheLiveCheckInTheTagsModeBeforeBuilding() {
         string workflow = File.ReadAllText(
             Path.Join(PublicSampleCorpus.RepositoryRoot, ".github", "workflows", "release.yml")).ReplaceLineEndings("\n");
         string filter = $"FullyQualifiedName={typeof(LessonCheckLiveTests).FullName}.{nameof(LessonCheck_OverTheLiveTree)}";
 
         Assert.Contains(filter, workflow, StringComparison.Ordinal);
-        Assert.Contains($"{LessonCheckReport.ModeVariable}: enforce", workflow, StringComparison.Ordinal);
+        // The tag check names the mode: report on a beta, enforce on a candidate or a release (D-477).
+        Assert.Contains(LessonCheckReport.ModeVariable + ": ${{ steps.tag.outputs.lesson_check }}", workflow, StringComparison.Ordinal);
         Assert.Contains("  build-release:\n    name: Build ${{ matrix.rid }}\n    needs: lesson-check\n", workflow, StringComparison.Ordinal);
     }
 
