@@ -145,11 +145,18 @@ candidates, so there is no `v0.10.1`: the fix rides the next sprint's next beta.
 assets are up, so it publishes nothing when the tag check, the lesson check, the build or
 an upload fails. The tag is already pushed, though, and a failure after the draft was
 created leaves the draft behind. Chris ruled these paths on 5 December 2026 (D-477).
-Wherever a tag is deleted below, delete its draft first if there is one:
+
+A failed run does not prove the release is unpublished: the publishing step can take
+effect while the run still reports a failure. Before a tag is deleted below, check its
+release:
 
 ```bash
-gh release delete v0.10.0-beta.2 --yes
+gh release view v0.10.0-beta.2 --json isDraft --jq .isDraft
 ```
+
+`true` means a draft: delete it first (`gh release delete v0.10.0-beta.2 --yes`), then
+the tag. "release not found" means no release was made, so delete the tag alone.
+`false` means it published: delete nothing and follow the last rule below.
 
 - **A candidate**: fix on `main` and cut the next number. A candidate number is cheap,
   and a pushed tag is never moved.
@@ -177,3 +184,4 @@ gh release delete v0.10.0-beta.2 --yes
 - [ ] A candidate for each round of the learner pass, until a round needs no edit
 - [ ] The release tagged on the last candidate's commit
 - [ ] A fix release only while `main` holds nothing but fixes since the release
+- [ ] After a failed run, the release confirmed a draft or absent before its tag is deleted
