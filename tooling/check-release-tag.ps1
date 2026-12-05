@@ -8,7 +8,11 @@
       vX.Y.0-rc.N    for each round of the sprint's lesson pass, after the sweep;
       vX.Y.0         the finished sprint, tagged on the last candidate's commit;
       vX.Y.Z         a fix after the release, Z above 0.
-    Sprint N is v0.N.0 and Sprint 12 is v1.0.0 (D-329).
+    Sprint N is v0.N.0 and Sprint 12 is v1.0.0 (D-329). The scheme starts at Sprint 9 and ends at
+    v1.0, so a tag for any other sprint is refused.
+
+    The check sees the tag alone. Whether its number is free, whether a beta's number matches its
+    increment and whether it points at the right commit are the cutting-a-release checklist's.
 
     Prints three lines and appends them to $env:GITHUB_OUTPUT when it is set:
       kind=beta|rc|release
@@ -38,6 +42,18 @@ if (-not $matched -or ($kind -ne 'release' -and $Matches[3] -ne '0')) {
     [Console]::Error.WriteLine(
         "'$Tag' is not a release tag: an increment's close is vX.Y.0-beta.N, a sprint's candidate " +
         "vX.Y.0-rc.N, a sprint's release vX.Y.0 and a fix after it vX.Y.Z (D-477; .claude/skills/cutting-a-release)")
+    exit 1
+}
+
+# Sprint N is v0.N.0 and Sprint 12 is v1.0.0. The scheme starts at Sprint 9, which joined it at
+# 9C: a tag for an earlier sprint is old code, or a fix release cut from a main that has moved
+# on. No decision yet names a version after v1.0, so a later one is refused until one does.
+$major = [int] $Matches[1]
+$minor = [int] $Matches[2]
+if (-not (($major -eq 0 -and $minor -ge 9 -and $minor -le 11) -or ($major -eq 1 -and $minor -eq 0))) {
+    [Console]::Error.WriteLine(
+        "'$Tag' is outside the sprints the scheme covers: Sprints 9 to 11 are v0.9.0 to v0.11.0 and " +
+        "Sprint 12 is v1.0.0; a later version needs a decision first (D-477, D-329)")
     exit 1
 }
 

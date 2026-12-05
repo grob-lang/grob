@@ -25,7 +25,7 @@ Sprint 10, with five planned increments, from start to finish:
 | The sprint closes: sweep and QA cold-read, then the learner pass begins | `v0.10.0-rc.1` | Pre-release | Enforces |
 | Each round of edits from the learner pass | `v0.10.0-rc.2`, `v0.10.0-rc.3`, … | Pre-release | Enforces |
 | The pass is done | `v0.10.0`, on the last candidate's commit | Release | Enforces |
-| A fix after the release, if one is needed | `v0.10.1` | Release | Enforces |
+| A fix after the release, if one is needed and `main` holds only fixes since it | `v0.10.1` | Release | Enforces |
 
 - **A beta for each planned increment**, numbered by its place in the sprint. A small
   fix outside the plan rides the next beta; it gets no tag of its own.
@@ -48,7 +48,10 @@ Sprint 10, with five planned increments, from start to finish:
   release enforce it.
 - `tooling/check-release-tag.ps1` holds the scheme. `release.yml` runs it first: any
   other tag fails there and nothing is built, and the tag's kind sets the lesson
-  check's mode and the pre-release flag.
+  check's mode and the pre-release flag. It accepts Sprints 9 to 11 and `v1.0` alone,
+  so a version after v1.0 waits for a decision. It sees the tag and nothing else:
+  whether the number is free, whether a beta's number matches its increment and
+  whether the tag is on the right commit are this procedure's to check.
 
 ## At an increment's close: the beta
 
@@ -123,9 +126,18 @@ latest.
 
 ## A fix after the release
 
-A defect that cannot wait for the next sprint is fixed on `main` in a pull request, and
-Chris tags `v0.10.1`, which enforces the lesson check like any release. It has no beta
-and no candidate.
+A defect that cannot wait for the next sprint is fixed on `main` in a pull request. A
+fix release is cut only while nothing but fixes has merged since `v0.10.0`: then Chris
+tags `main`'s head `v0.10.1`, which enforces the lesson check like any release, with no
+beta and no candidate. Check first that `main` holds no merged increment of the next
+sprint:
+
+```bash
+git fetch --tags origin && git log --oneline v0.10.0..origin/main
+```
+
+Once one has merged, a tag on `main` would publish it without its beta or the sprint's
+candidates, so there is no `v0.10.1`: the fix rides the next sprint's next beta.
 
 ## When a run fails
 
@@ -134,10 +146,16 @@ but the tag is already pushed.
 
 - **A candidate**: fix on `main` and cut the next number. A candidate number is cheap,
   and a pushed tag is never moved.
-- **A beta, a release or a fix release**, whose number is fixed: nothing was published,
-  so Chris deletes the tag (`git push origin :refs/tags/v0.10.0-beta.2` and
+- **A beta or a fix release**, whose number is fixed: nothing was published, so Chris
+  deletes the tag (`git push origin :refs/tags/v0.10.0-beta.2` and
   `git tag -d v0.10.0-beta.2`), the fix lands on `main` and the same tag is pushed on
-  the new commit.
+  the new commit. A fix release is pushed again only while `main` still holds nothing
+  but fixes since the release.
+- **A release**, which sits on the last candidate's commit: Chris deletes the tag the
+  same way. When the failure needed no change to the tree, such as a runner fault, the
+  same tag is pushed again on the same commit. When it needs a fix, the fix lands on
+  `main`, the next candidate is cut on it, the learner pass covers what changed, and
+  the release is tagged on that candidate's commit.
 - **A tag outside the scheme**: delete it the same way and push the right one.
 - **Once a tag has published**, it is never deleted or moved. A broken beta is followed
   by the next beta; a broken release by a fix release.
@@ -151,3 +169,4 @@ but the tag is already pushed.
 - [ ] Enforce run finds nothing on `main` before `rc.1`
 - [ ] A candidate for each round of the learner pass, until a round needs no edit
 - [ ] The release tagged on the last candidate's commit
+- [ ] A fix release only while `main` holds nothing but fixes since the release

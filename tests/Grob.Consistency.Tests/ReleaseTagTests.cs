@@ -19,6 +19,7 @@ public sealed class ReleaseTagTests {
     // would hold an increment's release for a lesson (D-475). A candidate follows the sweep, and
     // the release follows the learner pass, so both enforce.
     [Theory]
+    [InlineData("v0.9.0-beta.3", "beta", "true", "report")]
     [InlineData("v0.10.0-beta.1", "beta", "true", "report")]
     [InlineData("v0.10.0-beta.12", "beta", "true", "report")]
     [InlineData("v1.0.0-beta.3", "beta", "true", "report")]
@@ -26,7 +27,9 @@ public sealed class ReleaseTagTests {
     [InlineData("v1.0.0-rc.2", "rc", "true", "enforce")]
     [InlineData("v0.10.0", "release", "false", "enforce")]
     [InlineData("v0.10.1", "release", "false", "enforce")]
+    [InlineData("v0.11.0", "release", "false", "enforce")]
     [InlineData("v1.0.0", "release", "false", "enforce")]
+    [InlineData("v1.0.1", "release", "false", "enforce")]
     public void Check_ReleaseTag_NamesItsKindAndWhatItRuns(string tag, string kind, string prerelease, string lessonCheck) {
         (int exitCode, string stdout, string stderr) = Run(tag);
 
@@ -55,6 +58,28 @@ public sealed class ReleaseTagTests {
         Assert.Equal(
             $"'{tag}' is not a release tag: an increment's close is vX.Y.0-beta.N, a sprint's candidate " +
             "vX.Y.0-rc.N, a sprint's release vX.Y.0 and a fix after it vX.Y.Z (D-477; .claude/skills/cutting-a-release)",
+            stderr.Trim());
+    }
+
+    // Sprint N is v0.N.0 and Sprint 12 is v1.0.0 (D-329). The scheme starts at Sprint 9, which
+    // joined it at 9C: a tag for an earlier sprint is old code, or a fix release cut from a main
+    // that has moved on. No decision yet names a version after v1.0.
+    [Theory]
+    [InlineData("v0.8.0")]
+    [InlineData("v0.8.1")]
+    [InlineData("v0.0.1")]
+    [InlineData("v0.12.0")]
+    [InlineData("v0.12.0-beta.1")]
+    [InlineData("v1.1.0")]
+    [InlineData("v2.0.0-rc.1")]
+    public void Check_TagOutsideTheSprints_FailsAndSaysWhy(string tag) {
+        (int exitCode, string stdout, string stderr) = Run(tag);
+
+        Assert.Equal(1, exitCode);
+        Assert.Equal("", stdout);
+        Assert.Equal(
+            $"'{tag}' is outside the sprints the scheme covers: Sprints 9 to 11 are v0.9.0 to v0.11.0 and " +
+            "Sprint 12 is v1.0.0; a later version needs a decision first (D-477, D-329)",
             stderr.Trim());
     }
 
