@@ -146,6 +146,10 @@ assets are up, so it publishes nothing when the tag check, the lesson check, the
 an upload fails. The tag is already pushed, though, and a failure after the draft was
 created leaves the draft behind. Chris ruled these paths on 5 December 2026 (D-477).
 
+Never re-run a failed release run: the recovery is the steps below, ending in a fresh
+push. A re-run between the check and the deletions could publish the draft that is
+about to be deleted.
+
 A failed run does not prove the release is unpublished: the publishing step can take
 effect while the run still reports a failure. Before a tag is deleted below, check its
 release:
