@@ -24,6 +24,7 @@ public sealed class ChangeTierTests {
     [InlineData("docs", "docs/design/grob-decisions-log.md")]
     [InlineData("docs", "docs/dev/coverage-policy.md", "docs/wiki/Home.md")]
     [InlineData("docs", "README.md", "docs/errors/examples/e0001/e0001.grob")]
+    [InlineData("docs", "docs/learn/path/10-files.md", "docs/learn/index.md")]
     [InlineData("full", "docs/dev/coverage-policy.md", "src/Grob.Core/Chunk.cs")]
     [InlineData("full", "docs/wiki/Home.md", "tests/Grob.Core.Tests/ChunkTests.cs")]
     [InlineData("full", ".github/workflows/ci.yml")]
@@ -76,7 +77,7 @@ public sealed class ChangeTierTests {
     // inert match there would let a change that can break the build skip it. The agent
     // instruction files named CLAUDE.md under src/ and tests/ are prose no test reads.
     private static readonly string[] ProtectedPrefixes =
-        ["src/", "tests/", "tooling/", "bench/", "plugins/", ".github/", "docs/wiki/", "docs/errors/"];
+        ["src/", "tests/", "tooling/", "bench/", "plugins/", ".github/", "docs/wiki/", "docs/errors/", "docs/learn/"];
 
     private static bool IsProtected(string path) =>
         (ProtectedPrefixes.Any(prefix => path.StartsWith(prefix, StringComparison.Ordinal)) ||

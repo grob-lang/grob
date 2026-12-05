@@ -53,6 +53,10 @@ internal static class SampleVerdict {
         return run.Problems.Count > 0 ? $"writes unaccounted output: {string.Join("; ", run.Problems)}" : null;
     }
 
+    /// <summary>The excused namespaces a run's E1001s name, set aside before judging, in first-seen order.</summary>
+    public static IReadOnlyList<string> ExcusedSubjects(SampleRun run) =>
+        [.. run.Diagnostics.Where(IsExcused).Select(d => d.Subject!).Distinct(StringComparer.Ordinal)];
+
     private static bool IsExcused(SampleDiagnostic d) =>
         d.Code == ErrorCatalog.E1001.Code && d.Subject is not null && ExcusedNamespaces.All.Contains(d.Subject);
 

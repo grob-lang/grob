@@ -5,8 +5,43 @@ on:
     tags: ["v*"]
 
 jobs:
+  # The lesson check (D-475, D-476): every grob block under docs/learn/ runs
+  # and every placeholder waits for its own feature. On a pull request the
+  # check only reports; here it enforces, and nothing is built or published
+  # while it finds anything. LessonCheckLiveTests pins this filter, so a
+  # renamed test cannot leave the job running no test at all.
+  lesson-check:
+    name: Lesson check
+    permissions:
+      contents: read
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+
+      - name: Restore dependencies
+        run: dotnet restore --locked-mode
+
+      - name: Run the lesson check
+        env:
+          GROB_LESSON_CHECK: enforce
+        run: >
+          dotnet test tests/Grob.Integration.Tests/Grob.Integration.Tests.csproj
+          --no-restore
+          --configuration Release
+          --filter "FullyQualifiedName=Grob.Integration.Tests.PublicSamples.LessonCheckLiveTests.LessonCheck_OverTheLiveTree"
+
   build-release:
     name: Build ${{ matrix.rid }}
+    needs: lesson-check
     permissions:
       contents: write
     runs-on: ${{ matrix.os }}
