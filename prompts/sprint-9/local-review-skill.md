@@ -107,8 +107,8 @@ branch (never `main`) and confirm PR 1 has merged before session B starts its br
      - *unknown*: anything not established either way, including a resolution the session
        cannot confirm.
 
-   Only *fixed* findings count towards recall. A local finding that matches a *pushed back*
-   or *stale* CodeRabbit finding counts as noise, not as a hit (see the scorer's noise rate).
+   Only *fixed* findings count towards recall. A local defect matched to a *pushed back* or
+   *stale* CodeRabbit finding counts as noise, not as a hit (see the scorer's verdicts).
 
 2. **A replay step** that, for one corpus PR, checks out the reviewed commit in a detached
    worktree **outside the repository working tree** (the scratchpad), runs the review there
@@ -119,26 +119,29 @@ branch (never `main`) and confirm PR 1 has merged before session B starts its br
      settings make that impractical, run it in-session through a subagent given only the
      worktree path and the base. Record which was used.
 
-3. **A scorer** that compares a run's findings with the corpus. It proposes a match when the
-   file is the same and the lines fall within a small window (start with ±5). A human (the
-   session, then Chris on review) confirms or rejects each proposed match. Each local finding
-   is matched to at most one CodeRabbit finding: where several fit, the ledger records the
-   one it reports most closely, so no report counts as both a hit and noise. The decisions go
-   into a committed **match ledger**, so a re-score is deterministic and a judgement is made
-   once. The scorer reports:
-   - **recall**: the number of distinct *fixed* CodeRabbit findings with at least one
-     confirmed local match, over the number of *fixed* CodeRabbit findings. Two local findings
-     matching one CodeRabbit finding count once;
-   - **extra findings**: local findings with no match, each judged *valid* (CodeRabbit missed
-     it) or *noise*;
-   - **the local noise rate**: noise findings over all local findings the run reported. Noise
-     findings are the extras judged *noise*, the local findings matched to a *pushed back* or
-     *stale* CodeRabbit finding and every **duplicate**: a second or later local report of a
-     defect already reported in the same run, whether that defect is matched, valid or noise.
-     The first report of a defect is judged on its merits; the rest count as noise, since
-     each is one more report to triage. The first report of a defect matched only to an
-     *unknown* CodeRabbit finding is left out of both the numerator and the denominator; the
-     duplicate rule still applies to any later report of that defect, which counts as noise;
+3. **A scorer** that compares a run's findings with the corpus. A human (the session, then
+   Chris on review) makes two judgements once and records them in a committed **match
+   ledger**, so a re-score is deterministic:
+   - **Defects.** The run's reports are grouped by the defect they describe, whatever file or
+     line each cites. A group's first report in output order is its primary; every other
+     report in the group is a **duplicate**.
+   - **One verdict per defect.** Each defect is matched to at most one CodeRabbit finding,
+     the one it describes most closely. The scorer proposes candidates where any of the
+     defect's reports names the same file at a line within a small window (start with ±5),
+     and the human confirms or rejects them. Each defect then has exactly one verdict:
+     - *hit*: matched to a *fixed* finding;
+     - *noise*: matched to a *pushed back* or *stale* finding, or unmatched and judged noise;
+     - *valid extra*: unmatched and judged a real defect CodeRabbit missed;
+     - *excluded*: matched to an *unknown* finding.
+
+   A verdict belongs to the defect, never to a single report, so a duplicate is never a hit.
+   The scorer reports:
+   - **recall**: the number of distinct *fixed* CodeRabbit findings matched by a *hit*
+     defect, over the number of *fixed* CodeRabbit findings;
+   - **the local noise rate**: the *noise* defects plus every duplicate, over every report the
+     run made less the primaries of *excluded* defects. A duplicate counts as noise whatever
+     its defect's verdict, since each is one more report to triage;
+   - **the valid extras**, listed, since each is something CodeRabbit missed;
    - **CodeRabbit's noise rate** on the same PRs: its *pushed back* plus *stale* findings over
      its findings with a known outcome. *Unknown* findings are left out of both;
    - the figures per PR and per pattern, so a miss shows which lens to strengthen.
@@ -209,7 +212,7 @@ first, red, then green. Route the tests by kind (§3.5). The scripts go under `t
 3. Runs a **verification pass**: each finding is re-checked against the tree by a separate
    agent, which must cite `file:line` and the evidence, or the finding is dropped. The same
    pass merges duplicates: parallel lenses can report one defect several times, and the
-   scorer counts every report after the first as noise. The noise bar below is CodeRabbit's
+   scorer counts every report after a defect's first as noise. The noise bar below is CodeRabbit's
    own rate, so this pass is what keeps the skill under it.
 4. Writes the NDJSON to `.grob-session/local-review/<head-sha>.ndjson` and prints a short
    summary. It posts nothing to GitHub.
