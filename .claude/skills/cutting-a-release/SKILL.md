@@ -142,7 +142,7 @@ candidates, so there is no `v0.10.1`: the fix rides the next sprint's next beta.
 ## When a run fails
 
 `release.yml` publishes nothing when the tag check, the lesson check or the build fails,
-but the tag is already pushed.
+but the tag is already pushed. Chris ruled these paths on 5 December 2026 (D-477).
 
 - **A candidate**: fix on `main` and cut the next number. A candidate number is cheap,
   and a pushed tag is never moved.
