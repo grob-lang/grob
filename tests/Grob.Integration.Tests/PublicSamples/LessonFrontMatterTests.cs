@@ -132,6 +132,29 @@ public sealed class LessonFrontMatterTests {
     }
 
     [Fact]
+    public void Parse_HashInsideAQuotedListItem_IsPartOfTheItem() {
+        LessonFrontMatter fm = LessonFrontMatter.Parse("---\nneeds: [\"fs # note\", csv] # trailing\n---\n");
+
+        Assert.Equal(["fs # note", "csv"], fm.Needs);
+        Assert.Empty(fm.Problems);
+    }
+
+    [Fact]
+    public void Parse_CommaInsideAQuotedListItem_DoesNotSplitIt() {
+        LessonFrontMatter fm = LessonFrontMatter.Parse("---\nneeds: ['a, b', \"c\", d]\n---\n");
+
+        Assert.Equal(["a, b", "c", "d"], fm.Needs);
+    }
+
+    [Fact]
+    public void Parse_HashRightAfterAClosingQuote_IsNotAComment() {
+        LessonFrontMatter fm = LessonFrontMatter.Parse("---\nstatus: \"placeholder\"#x\n---\n");
+
+        Assert.Equal("\"placeholder\"#x", fm.Status);
+        Assert.Equal(["status '\"placeholder\"#x' is not 'placeholder'; a written page carries no status"], fm.Problems);
+    }
+
+    [Fact]
     public void Parse_CommentLine_IsIgnored() {
         LessonFrontMatter fm = LessonFrontMatter.Parse("---\n# status: draft\nstatus: placeholder\n---\n");
 

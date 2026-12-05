@@ -23,10 +23,6 @@ internal sealed partial record LessonFrontMatter(
 
     [GeneratedRegex(@"^\[(?<items>.*)\]$")]
     private static partial Regex ListPattern();
-
-    [GeneratedRegex(@"[ \t]#")]
-    private static partial Regex CommentPattern();
-
     /// <summary>The page is a placeholder (§3.2).</summary>
     public bool IsPlaceholder => Status == PlaceholderStatus;
 
@@ -72,23 +68,46 @@ internal sealed partial record LessonFrontMatter(
             problems.Add($"needs '{needs}' is not a bracketed list; write it as [fs], [json, csv] or []");
             return null;
         }
-        return [.. list.Groups["items"].Value.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
-            .Select(Unquote)];
+        return [.. SplitItems(list.Groups["items"].Value).Select(Unquote)];
+    }
+
+    /// <summary>A flow list's items: split at each comma outside quotes, trimmed, empty ones dropped.</summary>
+    private static IEnumerable<string> SplitItems(string items) {
+        char quote = '\0';
+        int start = 0;
+        for (int i = 0; i <= items.Length; i++) {
+            char c = i < items.Length ? items[i] : ',';
+            if (quote != '\0') {
+                quote = c == quote ? '\0' : quote;
+            } else if (c is '"' or '\'') {
+                quote = c;
+            } else if (c == ',') {
+                string item = items[start..Math.Min(i, items.Length)].Trim();
+                if (item.Length > 0) {
+                    yield return item;
+                }
+                start = i + 1;
+            }
+        }
     }
 
     /// <summary>
-    /// Drops a trailing YAML comment: a <c>#</c> after whitespace, outside a quoted scalar. A quoted
-    /// scalar keeps everything up to its closing quote.
+    /// Drops a trailing YAML comment: a <c>#</c> at the start of the value or after whitespace,
+    /// outside any quotes, so a <c>#</c> inside a quoted scalar or a quoted list item stays.
     /// </summary>
     private static string StripComment(string value) {
-        if (value.Length > 0 && value[0] is '"' or '\'') {
-            int close = value.IndexOf(value[0], 1);
-            return close > 0 && value[(close + 1)..].TrimStart() is var rest && (rest.Length == 0 || rest[0] == '#')
-                ? value[..(close + 1)]
-                : value;
+        char quote = '\0';
+        for (int i = 0; i < value.Length; i++) {
+            char c = value[i];
+            if (quote != '\0') {
+                quote = c == quote ? '\0' : quote;
+            } else if (c is '"' or '\'') {
+                quote = c;
+            } else if (c == '#' && (i == 0 || char.IsWhiteSpace(value[i - 1]))) {
+                return value[..i].TrimEnd();
+            }
         }
-        Match comment = CommentPattern().Match(value);
-        return comment.Success ? value[..comment.Index].TrimEnd() : value;
+        return value;
     }
 
     /// <summary>A YAML scalar in matching single or double quotes reads as its bare form.</summary>
