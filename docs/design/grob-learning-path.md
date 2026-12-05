@@ -315,12 +315,15 @@ The lesson check (D-476) makes these rules enforceable. It is
 - it reads every Markdown file under `docs/learn/` and judges each `grob` block by the
   public-samples gate's verdict, its info string by the gate's grammar and each page by
   the gate's near-miss guard;
-- it runs in two modes, chosen by `GROB_LESSON_CHECK`: unset, on a pull request, it
-  writes what it finds to the test output and the job's step summary and passes;
-  `release.yml` sets it to `enforce` in a job the build waits on, so a release publishes
-  nothing while the check finds anything (D-475);
+- it runs in two modes, chosen by `GROB_LESSON_CHECK`: unset, empty or `report`, as on
+  a pull request, it writes what it finds to the test output and the job's step summary
+  and passes; `release.yml` sets it to `enforce` in a job the build waits on, so a
+  release publishes nothing while the check finds anything (D-475); any other value
+  fails the run;
 - `docs/learn/**` is in the `docs` tier in `tooling/change-tiers.json` (D-466), so the
-  check runs on every pull request, a sweep's own among them;
+  check runs on every pull request that changes a lesson, a sweep's own among them, and
+  on every pull request that changes the compiler; an `inert` pull request runs no tests
+  and changes nothing either reads;
 - a guard fails a placeholder page whose blocks all run; a placeholder page with no
   block, save the tooling lesson, the one entry in the guard's closed list; a
   placeholder page with no `waits-for`, or one naming a row other than an open row

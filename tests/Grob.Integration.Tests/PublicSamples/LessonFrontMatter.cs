@@ -7,14 +7,17 @@ namespace Grob.Integration.Tests.PublicSamples;
 /// <summary>
 /// The front matter of a page under <c>docs/learn/</c> (<c>grob-learning-path.md</c> §3.2 and §4),
 /// read for the three keys the lesson check uses. A page with no front matter, or with no
-/// <c>status</c>, is a written page. Other keys, such as <c>title</c>, are not read.
+/// <c>status</c>, is a written page. Only flat top-level entries are read: an indented line
+/// continues the entry above it, and a <c>#</c> line is a comment. Other keys, such as
+/// <c>title</c>, are not read.
 /// </summary>
 /// <param name="Status">The <c>status</c> value, or null when absent.</param>
 /// <param name="WaitsFor">The <c>waits-for</c> value, or null when absent.</param>
 /// <param name="Needs">The <c>needs</c> list, or null when absent or malformed.</param>
+/// <param name="HasNeeds">The <c>needs</c> key is present, well formed or not.</param>
 /// <param name="Problems">Each malformation, in the order found.</param>
 internal sealed partial record LessonFrontMatter(
-        string? Status, string? WaitsFor, IReadOnlyList<string>? Needs, IReadOnlyList<string> Problems) {
+        string? Status, string? WaitsFor, IReadOnlyList<string>? Needs, bool HasNeeds, IReadOnlyList<string> Problems) {
     private const string Delimiter = "---";
     private const string PlaceholderStatus = "placeholder";
 
@@ -27,20 +30,20 @@ internal sealed partial record LessonFrontMatter(
     public static LessonFrontMatter Parse(string text) {
         string[] lines = ErrorExampleMaster.SplitLines(text);
         if (lines.Length == 0 || lines[0] != Delimiter) {
-            return new LessonFrontMatter(null, null, null, []);
+            return new LessonFrontMatter(null, null, null, false, []);
         }
 
         int close = Array.IndexOf(lines, Delimiter, 1);
         if (close < 0) {
-            return new LessonFrontMatter(null, null, null,
+            return new LessonFrontMatter(null, null, null, false,
                 ["the front matter opened on line 1 is never closed with a '---' line"]);
         }
 
         var values = new Dictionary<string, string>(StringComparer.Ordinal);
-        foreach (string line in lines[1..close]) {
+        foreach (string line in lines[1..close].Where(IsTopLevelEntry)) {
             int colon = line.IndexOf(':');
             if (colon > 0) {
-                values[line[..colon].Trim()] = Unquote(line[(colon + 1)..].Trim());
+                values[Unquote(line[..colon].Trim())] = Unquote(line[(colon + 1)..].Trim());
             }
         }
 
@@ -50,8 +53,13 @@ internal sealed partial record LessonFrontMatter(
             problems.Add($"status '{status}' is not '{PlaceholderStatus}'; a written page carries no status");
         }
 
-        return new LessonFrontMatter(status, values.GetValueOrDefault("waits-for"), ParseNeeds(values, problems), problems);
+        return new LessonFrontMatter(status, values.GetValueOrDefault("waits-for"), ParseNeeds(values, problems),
+            values.ContainsKey("needs"), problems);
     }
+
+    /// <summary>A line that starts a top-level entry: not indented, not blank and not a comment.</summary>
+    private static bool IsTopLevelEntry(string line) =>
+        line.Length > 0 && !char.IsWhiteSpace(line[0]) && line[0] != '#';
 
     private static List<string>? ParseNeeds(Dictionary<string, string> values, List<string> problems) {
         if (!values.TryGetValue("needs", out string? needs)) {

@@ -92,11 +92,48 @@ public sealed class LessonCheckTests {
     }
 
     [Fact]
-    public void Placeholder_NoWaitsFor_Fails() {
+    public void Placeholder_NoWaitsFor_FailsAndNamesTheRow() {
         Assert.Equal(
-            [$"{Files}: is a placeholder with no waits-for; name its own register row, the open row whose " +
-             "completion criterion names this page"],
+            [$"{Files}: is a placeholder with no waits-for; name its own register row: " +
+             "the open row whose completion criterion names this page is R-115"],
             Check(Files, Placeholder("needs: [fs]\n", ("", FsBlock))));
+    }
+
+    [Fact]
+    public void Placeholder_NoWaitsForAndNoRowNamesIt_SaysSo() {
+        const string page = "docs/learn/path/09-unknown.md";
+
+        Assert.Equal(
+            [$"{page}: is a placeholder with no waits-for; name its own register row: " +
+             "no open row's completion criterion names this page"],
+            Check(page, Placeholder("needs: [fs]\n", ("", FsBlock))));
+    }
+
+    [Fact]
+    public void Placeholder_MalformedNeeds_IsReportedOnce() {
+        Assert.Equal(
+            [$"{Files}: needs 'fs' is not a bracketed list; write it as [fs], [json, csv] or []"],
+            Check(Files, Placeholder("waits-for: R-115\nneeds: fs\n", ("", FsBlock))));
+    }
+
+    [Fact]
+    public void Placeholder_EmptyNeedsAndEveryUnmarkedBlockRuns_IsDueWithNoBlockerAdvice() {
+        // The author has removed a stale blocked-by after the feature landed; marking the block
+        // again would fail it for a token it no longer needs.
+        Assert.Equal(
+            [$"{FinalProject}: is a placeholder, but no block on it is excused or blocked: what it waits for has landed, " +
+             "so write the lesson at the next release sweep"],
+            Check(FinalProject, Placeholder("waits-for: R-121\nneeds: []\n", ("", RunningBlock))));
+    }
+
+    [Fact]
+    public void Placeholder_EmptyNeedsCleanBlockBesideABlockedOne_Fails() {
+        string text = Placeholder("waits-for: R-121\nneeds: []\n", ("blocked-by=R-121", ParamBlock), ("", RunningBlock));
+
+        Assert.Equal(
+            [$"{Block(FinalProject, text, 1)}: runs clean on a placeholder whose needs is empty; " +
+             "a page that waits for its row holds only blocks carrying blocked-by=R-121"],
+            Check(FinalProject, text));
     }
 
     [Fact]
@@ -182,10 +219,10 @@ public sealed class LessonCheckTests {
         string block = Block(FinalProject, text);
 
         Assert.Equal(
-            [$"{FinalProject}: is a placeholder with no waits-for; name its own register row, the open row whose " +
-             "completion criterion names this page",
+            [$"{FinalProject}: is a placeholder with no waits-for; name its own register row: " +
+             "the open row whose completion criterion names this page is R-121",
              $"{block}: writes E1001 ('source')",
-             $"{block}: carries no blocked-by on a placeholder whose needs is empty; mark it with blocked-by= the row its waits-for names"],
+             $"{block}: carries no blocked-by on a placeholder whose needs is empty; mark it blocked-by= the row its waits-for names"],
             Check(FinalProject, text));
     }
 

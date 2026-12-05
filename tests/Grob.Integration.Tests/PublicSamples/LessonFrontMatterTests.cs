@@ -83,6 +83,45 @@ public sealed class LessonFrontMatterTests {
     }
 
     [Fact]
+    public void Parse_QuotedKeys_ReadAsTheirBareForms() {
+        LessonFrontMatter quoted = LessonFrontMatter.Parse("---\n\"status\": placeholder\n'waits-for': R-115\n\"needs\": [fs]\n---\n");
+        LessonFrontMatter bare = LessonFrontMatter.Parse("---\nstatus: placeholder\nwaits-for: R-115\nneeds: [fs]\n---\n");
+
+        Assert.Equal(bare.Status, quoted.Status);
+        Assert.Equal(bare.WaitsFor, quoted.WaitsFor);
+        Assert.Equal(bare.Needs, quoted.Needs);
+        Assert.True(quoted.IsPlaceholder);
+    }
+
+    [Fact]
+    public void Parse_IndentedLines_AreNotTopLevelKeys() {
+        // A block scalar's continuation lines are indented; they belong to the key above them.
+        LessonFrontMatter fm = LessonFrontMatter.Parse(
+            "---\ntitle: |\n  status: placeholder\n  needs: [fs]\n\twaits-for: R-115\n---\n");
+
+        Assert.Null(fm.Status);
+        Assert.Null(fm.WaitsFor);
+        Assert.False(fm.HasNeeds);
+        Assert.Empty(fm.Problems);
+    }
+
+    [Fact]
+    public void Parse_CommentLine_IsIgnored() {
+        LessonFrontMatter fm = LessonFrontMatter.Parse("---\n# status: draft\nstatus: placeholder\n---\n");
+
+        Assert.True(fm.IsPlaceholder);
+        Assert.Empty(fm.Problems);
+    }
+
+    [Fact]
+    public void Parse_MalformedNeeds_IsPresentButHasNoList() {
+        LessonFrontMatter fm = LessonFrontMatter.Parse("---\nneeds: fs\n---\n");
+
+        Assert.True(fm.HasNeeds);
+        Assert.Null(fm.Needs);
+    }
+
+    [Fact]
     public void Parse_UnmatchedQuote_IsKept() {
         LessonFrontMatter fm = LessonFrontMatter.Parse("---\nwaits-for: \"R-117\n---\n");
 

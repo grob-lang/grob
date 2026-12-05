@@ -71,14 +71,15 @@ internal static class LessonCheck {
 
     private static IEnumerable<string> PlaceholderPageFindings(
             string path, LessonFrontMatter frontMatter, List<JudgedBlock> blocks, LessonRegister register) {
+        IReadOnlyList<string> rows = register.OpenRowsNaming(path);
         if (frontMatter.WaitsFor is null) {
-            yield return "is a placeholder with no waits-for; name its own register row, the open row whose " +
-                "completion criterion names this page";
-        } else if (register.OpenRowsNaming(path) is var rows && !rows.Contains(frontMatter.WaitsFor)) {
+            yield return $"is a placeholder with no waits-for; name its own register row: {OwnRows(rows)}";
+        } else if (!rows.Contains(frontMatter.WaitsFor)) {
             yield return $"waits for {frontMatter.WaitsFor}, but {OwnRows(rows)}";
         }
 
-        if (frontMatter.Needs is null) {
+        // A malformed needs is reported by the front matter; only an absent one is reported here.
+        if (!frontMatter.HasNeeds) {
             yield return "is a placeholder with no needs; list the unbuilt namespaces it waits for, " +
                 "or write needs: [] when it waits for none";
         }
@@ -119,15 +120,18 @@ internal static class LessonCheck {
             yield return $"carries blocked-by on a placeholder whose needs is [{string.Join(", ", needs)}]; " +
                 "a page that waits for namespaces holds only blocks excused for them";
         }
-        // When no block waits, the page-level finding says the lesson is due; one line per block
-        // would repeat it.
-        if (needs.Count > 0 && pageWaits && !block.IsWaiting) {
-            yield return $"runs clean on a placeholder whose needs is [{string.Join(", ", needs)}]; " +
-                "a page that waits for namespaces holds only blocks excused for them";
+        string marker = frontMatter.WaitsFor is { } ownRow ? $"blocked-by={ownRow}" : "blocked-by= the row its waits-for names";
+        // A block that runs clean is reported only while another block waits: when none does,
+        // the page-level finding says the lesson is due, and one line per block would repeat it.
+        if (pageWaits && !block.IsWaiting) {
+            yield return needs.Count > 0
+                ? $"runs clean on a placeholder whose needs is [{string.Join(", ", needs)}]; " +
+                  "a page that waits for namespaces holds only blocks excused for them"
+                : $"runs clean on a placeholder whose needs is empty; a page that waits for its row holds only blocks carrying {marker}";
         }
-        if (needs.Count == 0 && blockedBy.Count == 0) {
-            yield return "carries no blocked-by on a placeholder whose needs is empty; " +
-                (frontMatter.WaitsFor is { } row ? $"mark it blocked-by={row}" : "mark it with blocked-by= the row its waits-for names");
+        // A block that fails unmarked is still waiting, for the feature its marker should name.
+        if (needs.Count == 0 && blockedBy.Count == 0 && block.IsWaiting) {
+            yield return $"carries no blocked-by on a placeholder whose needs is empty; mark it {marker}";
         }
     }
 
