@@ -147,6 +147,25 @@ public sealed class LessonFrontMatterTests {
     }
 
     [Fact]
+    public void Parse_UnclosedQuoteInNeeds_IsAProblem() {
+        LessonFrontMatter fm = LessonFrontMatter.Parse("---\nneeds: [\"fs]\n---\n");
+
+        Assert.True(fm.HasNeeds);
+        Assert.Null(fm.Needs);
+        Assert.Equal(["needs '[\"fs]' has an unclosed quote; close it or drop the quotes"], fm.Problems);
+    }
+
+    [Fact]
+    public void Parse_ApostropheInsideAPlainItem_DoesNotOpenAQuote() {
+        // A quote opens a scalar only as its first character (YAML).
+        LessonFrontMatter fm = LessonFrontMatter.Parse("---\nneeds: [it's, csv]\nwaits-for: R-115's # note\n---\n");
+
+        Assert.Equal(["it's", "csv"], fm.Needs);
+        Assert.Equal("R-115's", fm.WaitsFor);
+        Assert.Empty(fm.Problems);
+    }
+
+    [Fact]
     public void Parse_HashRightAfterAClosingQuote_IsNotAComment() {
         LessonFrontMatter fm = LessonFrontMatter.Parse("---\nstatus: \"placeholder\"#x\n---\n");
 

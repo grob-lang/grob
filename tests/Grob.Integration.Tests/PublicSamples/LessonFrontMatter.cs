@@ -68,27 +68,56 @@ internal sealed partial record LessonFrontMatter(
             problems.Add($"needs '{needs}' is not a bracketed list; write it as [fs], [json, csv] or []");
             return null;
         }
-        return [.. SplitItems(list.Groups["items"].Value).Select(Unquote)];
+        if (SplitItems(list.Groups["items"].Value) is not { } items) {
+            problems.Add($"needs '{needs}' has an unclosed quote; close it or drop the quotes");
+            return null;
+        }
+        return [.. items.Select(Unquote)];
     }
 
-    /// <summary>A flow list's items: split at each comma outside quotes, trimmed, empty ones dropped.</summary>
-    private static IEnumerable<string> SplitItems(string items) {
+    /// <summary>
+    /// A flow list's items: split at each comma outside quotes, trimmed, empty ones dropped; null
+    /// when a quote is left open.
+    /// </summary>
+    private static List<string>? SplitItems(string items) {
+        var result = new List<string>();
         char quote = '\0';
         int start = 0;
-        for (int i = 0; i <= items.Length; i++) {
-            char c = i < items.Length ? items[i] : ',';
+        for (int i = 0; i < items.Length; i++) {
+            char c = items[i];
             if (quote != '\0') {
                 quote = c == quote ? '\0' : quote;
-            } else if (c is '"' or '\'') {
+            } else if (c is '"' or '\'' && OpensScalar(items, i)) {
                 quote = c;
             } else if (c == ',') {
-                string item = items[start..Math.Min(i, items.Length)].Trim();
-                if (item.Length > 0) {
-                    yield return item;
-                }
+                AddItem(result, items[start..i]);
                 start = i + 1;
             }
         }
+        if (quote != '\0') {
+            return null;
+        }
+        AddItem(result, items[start..]);
+        return result;
+    }
+
+    private static void AddItem(List<string> items, string item) {
+        if (item.Trim() is { Length: > 0 } trimmed) {
+            items.Add(trimmed);
+        }
+    }
+
+    /// <summary>
+    /// A quote at <paramref name="i"/> opens a quoted scalar only as the scalar's first character:
+    /// at the start of the value or of a flow item, after <c>[</c> or <c>,</c> and any whitespace.
+    /// An apostrophe inside a plain scalar, such as <c>it's</c>, is a character of it.
+    /// </summary>
+    private static bool OpensScalar(string text, int i) {
+        int j = i - 1;
+        while (j >= 0 && char.IsWhiteSpace(text[j])) {
+            j--;
+        }
+        return j < 0 || text[j] is '[' or ',';
     }
 
     /// <summary>
@@ -101,7 +130,7 @@ internal sealed partial record LessonFrontMatter(
             char c = value[i];
             if (quote != '\0') {
                 quote = c == quote ? '\0' : quote;
-            } else if (c is '"' or '\'') {
+            } else if (c is '"' or '\'' && OpensScalar(value, i)) {
                 quote = c;
             } else if (c == '#' && (i == 0 || char.IsWhiteSpace(value[i - 1]))) {
                 return value[..i].TrimEnd();
