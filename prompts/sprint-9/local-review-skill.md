@@ -121,7 +121,9 @@ branch (never `main`) and confirm PR 1 has merged before session B starts its br
 
 3. **A scorer** that compares a run's findings with the corpus. It proposes a match when the
    file is the same and the lines fall within a small window (start with ±5). A human (the
-   session, then Chris on review) confirms or rejects each proposed match. The decisions go
+   session, then Chris on review) confirms or rejects each proposed match. Each local finding
+   is matched to at most one CodeRabbit finding: where several fit, the ledger records the
+   one it reports most closely, so no report counts as both a hit and noise. The decisions go
    into a committed **match ledger**, so a re-score is deterministic and a judgement is made
    once. The scorer reports:
    - **recall**: the number of distinct *fixed* CodeRabbit findings with at least one
