@@ -164,7 +164,7 @@ follow the rule for the tag's kind. Either way a candidate's tag stays where it 
 `false` means it published: delete nothing and follow the last rule below.
 
 - **A candidate**: fix on `main` and cut the next number. A candidate number is cheap,
-  and a pushed tag is never moved.
+  and a pushed candidate tag is never moved.
 - **A beta or a fix release**, whose number is fixed: nothing was published, so Chris
   deletes the tag (`git push origin :refs/tags/v0.10.0-beta.2` and
   `git tag -d v0.10.0-beta.2`). When the failure needed no change to the tree, such as

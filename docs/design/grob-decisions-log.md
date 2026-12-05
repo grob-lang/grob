@@ -21021,7 +21021,7 @@ already pushed and any draft it left is deleted with the tag. The publishing cal
 take effect while the run still reports a failure, so a failed run can leave either a draft
 or a published release: a tag is deleted only once its release is confirmed a draft or
 absent, and a release that did publish is handled as published. A candidate takes the next `rc` number on the fixed commit,
-since a candidate number is cheap and a pushed tag is never moved. A beta, whose number is
+since a candidate number is cheap and a pushed candidate tag is never moved. A beta, whose number is
 fixed, has its tag deleted and pushed again: on the same commit when the failure needed no
 change to the tree, otherwise on the fixed commit. So does a fix release, though a new commit
 is tagged only while `main` still holds nothing but fixes since the release; otherwise the fix rides
