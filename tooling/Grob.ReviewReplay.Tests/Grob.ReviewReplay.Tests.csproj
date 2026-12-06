@@ -1,0 +1,33 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="xunit" />
+    <PackageReference Include="xunit.runner.visualstudio" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Grob.ReviewReplay\Grob.ReviewReplay.csproj" />
+  </ItemGroup>
+
+  <!--
+    The committed corpus and ledger, copied beside the test assembly so a test can prove
+    they still load and score under the strict options: a field added to either file
+    without a matching record property fails here at PR time.
+  -->
+  <ItemGroup>
+    <Content Include="..\review-replay\corpus.json" Link="data\corpus.json" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="..\review-replay\ledger.json" Link="data\ledger.json" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="..\review-replay\runs\**\*.ndjson" Link="data\runs\%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+</Project>
