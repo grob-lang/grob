@@ -1,0 +1,1105 @@
+{
+  "about": "Human judgements behind every score, made once so a re-score is deterministic. outcomes overrides the miner's proposed outcome per finding id, with the evidence. groups joins round-1 CodeRabbit findings that report one defect. patterns tags each finding with its catalogue pattern. runs holds, per run and PR, the run's reports grouped into defects with one verdict each. Judged by the session that built the harness; reviewed by Chris on the PR.",
+  "recallUnit": "One unit is one CodeRabbit defect: a round-1 finding, or a group of round-1 findings that report the same defect at several sites (the same fact wrong in sibling places, fixed by one change). A local defect that names the defect at any one of the group's sites hits the whole unit. Recall counts units, not comments.",
+  "outcomes": {
+    "4577640303": {
+      "outcome": "unknown",
+      "why": "Our reply confirms the defect (the select example raises E0001) but defers the fix to another change, so it was neither fixed in this PR nor wrong."
+    },
+    "4640459810": {
+      "outcome": "unknown",
+      "why": "Our reply confirms the nested-throw fault is real and reachable but out of scope for the PR; deferred, not refused."
+    },
+    "4663067464": {
+      "outcome": "fixed",
+      "why": "Two-part finding: the constant-pool half was fixed in f1ceaf8 (AssertEmits pins the whole pool); only the line-array half was pushed back."
+    }
+  },
+  "groups": [
+    {
+      "pr": 238,
+      "ids": [
+        4575583053,
+        4575583062
+      ],
+      "why": "One defect at two sites: the @pattern wrapper's `$` anchor matches before a final newline, stated in the decisions log and in the fundamentals; one fix (\\A…\\z) for both."
+    },
+    {
+      "pr": 245,
+      "ids": [
+        4579149120,
+        4579149135
+      ],
+      "why": "One defect at two sites: the PR coverage floor names line coverage only, in CLAUDE.md and in the decisions-log entry; D-328 sets line and branch."
+    },
+    {
+      "pr": 245,
+      "ids": [
+        4579149148,
+        4579149169
+      ],
+      "why": "One defect at two sites: the requirements and the coverage policy both say the validation scripts run in Grob.Compiler.Tests; the tests parse and type-check them only."
+    }
+  ],
+  "patterns": {
+    "4474133544": "correctness",
+    "4474133567": "4",
+    "4474133582": "4",
+    "4483233873": "1",
+    "4483233896": "gap",
+    "4483233906": "gap",
+    "4483233915": "gap",
+    "4483233927": "2",
+    "4483233941": "2",
+    "4483233952": "fact",
+    "4569246569": "correctness",
+    "4569246573": "5",
+    "4569246581": "correctness",
+    "4575583053": "dependency",
+    "4575583058": "fact",
+    "4575583062": "dependency",
+    "4575583067": "gap",
+    "4575583080": "fact",
+    "4575583082": "fact",
+    "4575583086": "dependency",
+    "4575583095": "dependency",
+    "4575583098": "dependency",
+    "4577640299": "fact",
+    "4577640303": "fact",
+    "4577640306": "1",
+    "4577640310": "correctness",
+    "4577640316": "dependency",
+    "4577640323": "dependency",
+    "4577640329": "correctness",
+    "4577640333": "correctness",
+    "4577640338": "dependency",
+    "4577640342": "dependency",
+    "4577640344": "correctness",
+    "4579149103": "correctness",
+    "4579149106": "fact",
+    "4579149111": "gap",
+    "4579149113": "3",
+    "4579149117": "fact",
+    "4579149120": "3",
+    "4579149122": "1",
+    "4579149126": "fact",
+    "4579149130": "dependency",
+    "4579149135": "3",
+    "4579149141": "fact",
+    "4579149148": "2",
+    "4579149160": "fact",
+    "4579149169": "2",
+    "4579149173": "fact",
+    "4599078801": "2",
+    "4599078821": "correctness",
+    "4599078830": "4",
+    "4599078879": "4",
+    "4599078892": "dependency",
+    "4599078903": "5",
+    "4599078910": "5",
+    "4640459810": "correctness",
+    "4640459827": "2",
+    "4640459843": "4",
+    "4640459855": "4",
+    "4640459869": "4",
+    "4648841617": "gap",
+    "4648841623": "fact",
+    "4648841631": "fact",
+    "4648841645": "gap",
+    "4648841667": "2",
+    "4663067444": "fact",
+    "4663067455": "2",
+    "4663067460": "correctness",
+    "4663067464": "8",
+    "4663067470": "8",
+    "4663067477": "correctness",
+    "4659226907": "2",
+    "4659226910": "gap",
+    "4659226914": "gap",
+    "4810648934": "correctness",
+    "4810648937": "correctness",
+    "4810648942": "3",
+    "4810648947": "correctness",
+    "4810648949": "1"
+  },
+  "runs": {
+    "baseline-code-review-high": {
+      "229": [
+        {
+          "reports": [
+            0
+          ],
+          "match": null,
+          "verdict": "valid-extra",
+          "why": "True at the reviewed commit: RegisterUntypedNative (NativeCatalogueBuilder.cs:101) claims the global without RequireNotReserved or RequireNamespaceOwner, which the typed path applies. CodeRabbit did not raise it."
+        },
+        {
+          "reports": [
+            1
+          ],
+          "match": 4474133544,
+          "verdict": "hit",
+          "why": "Same defect: a retained registrar mutates the catalogue after Build because Build wraps the live dictionaries; cited at the registrar class rather than Build."
+        },
+        {
+          "reports": [
+            2
+          ],
+          "match": 4474133582,
+          "verdict": "hit",
+          "why": "Same defect: VirtualMachine.RegisterNative(FunctionSignature) accepts bare names the builder rejects."
+        },
+        {
+          "reports": [
+            3
+          ],
+          "match": null,
+          "verdict": "valid-extra",
+          "why": "True at the reviewed commit: VirtualMachine.RegisterNamedType only registers the renderer, overwriting silently and dropping the definition's bindings."
+        },
+        {
+          "reports": [
+            4
+          ],
+          "match": 4474133567,
+          "verdict": "hit",
+          "why": "Same defect: RegisterConstant validates only the dot, not RequireQualifiedName."
+        },
+        {
+          "reports": [
+            5
+          ],
+          "match": null,
+          "verdict": "noise",
+          "why": "Downcasting an IReadOnlyList to its backing array is hostile use, not a defect the project guards against."
+        },
+        {
+          "reports": [
+            6
+          ],
+          "match": null,
+          "verdict": "noise",
+          "why": "A future break ('as soon as a plugin moves...'), not a defect at the reviewed commit; the drivers were unified in a later group by plan."
+        },
+        {
+          "reports": [
+            7
+          ],
+          "match": null,
+          "verdict": "valid-extra",
+          "why": "Correct C#: an abstract record with a private constructor still has a protected copy constructor, so another assembly can derive a fourth SignatureType shape."
+        },
+        {
+          "reports": [
+            8
+          ],
+          "match": null,
+          "verdict": "noise",
+          "why": "A duplication the increment's plan removes in change group 7; a refactor suggestion, not a defect."
+        },
+        {
+          "reports": [
+            9
+          ],
+          "match": null,
+          "verdict": "valid-extra",
+          "why": "True at the reviewed commit: RendererTable is internal sealed with no stated reason, against src/CLAUDE.md's rule."
+        }
+      ],
+      "233": [
+        {
+          "reports": [
+            0
+          ],
+          "match": null,
+          "verdict": "valid-extra",
+          "why": "True at the reviewed commit: NamedTypeLayoutTests matches only IsLiteral string fields, so an inline literal or a static readonly copy passes the guard D-427 relies on."
+        },
+        {
+          "reports": [
+            1
+          ],
+          "match": null,
+          "verdict": "noise",
+          "why": "A consolidation suggestion that contests R-19's recorded rationale; no defect at the reviewed commit."
+        },
+        {
+          "reports": [
+            2
+          ],
+          "match": null,
+          "verdict": "noise",
+          "why": "A future false positive if a module name becomes a const; nothing fails at the reviewed commit."
+        },
+        {
+          "reports": [
+            3
+          ],
+          "match": null,
+          "verdict": "valid-extra",
+          "why": "True at the reviewed commit: Lexer.IsIdentStart accepts '_', so the doc's 'not a spellable Grob identifier' claim for __value is false."
+        },
+        {
+          "reports": [
+            4
+          ],
+          "match": null,
+          "verdict": "noise",
+          "why": "Test fixtures spelling layout literals is a test-hygiene preference, not a defect."
+        },
+        {
+          "reports": [
+            5
+          ],
+          "match": null,
+          "verdict": "valid-extra",
+          "why": "True at the reviewed commit: GuidLayout's doc names a VM guid equality intrinsic that does not exist."
+        },
+        {
+          "reports": [
+            6
+          ],
+          "match": null,
+          "verdict": "valid-extra",
+          "why": "A dead nil check in the touched ValuesEqual: both TryAsStruct calls have succeeded, so neither operand can be nil."
+        },
+        {
+          "reports": [
+            7
+          ],
+          "match": null,
+          "verdict": "valid-extra",
+          "why": "The DateLayoutTests summary still describes one constant and two readers after the diff adds two constants and a third reader."
+        },
+        {
+          "reports": [
+            8
+          ],
+          "match": null,
+          "verdict": "valid-extra",
+          "why": "True at the reviewed commit: plugins/CLAUDE.md places the GrobError hierarchy in Grob.Runtime; src/CLAUDE.md's DAG table places it in Grob.Core."
+        }
+      ],
+      "237": [
+        {
+          "reports": [
+            0
+          ],
+          "match": 4569246573,
+          "verdict": "hit",
+          "why": "Same defect: RunPair discards RunCommand's exit code, so the gate checks stderr only."
+        },
+        {
+          "reports": [
+            1
+          ],
+          "match": null,
+          "verdict": "noise",
+          "why": "A count anchor is a deliberate guard in this repo (as the error-code count is); not a registration step."
+        },
+        {
+          "reports": [
+            2
+          ],
+          "match": null,
+          "verdict": "noise",
+          "why": "The skill keeps a deliberate regeneration discipline (R-25: only in the commit that changes the diagnostic); the quoted lines are consistent with it."
+        },
+        {
+          "reports": [
+            3
+          ],
+          "match": null,
+          "verdict": "valid-extra",
+          "why": "The manifest's row parser splits on every '|', so a GFM-escaped '\\|' in a Reason cell breaks the row count."
+        },
+        {
+          "reports": [
+            4
+          ],
+          "match": null,
+          "verdict": "valid-extra",
+          "why": "R-\\d{2} accepts two-digit items only; the register passed R-100 later, so a three-digit item would be rejected or skipped."
+        },
+        {
+          "reports": [
+            5
+          ],
+          "match": null,
+          "verdict": "valid-extra",
+          "why": "The register parser resets its section only on ### headings, so a ## heading after Closed items leaves later rows marked closed."
+        },
+        {
+          "reports": [
+            6
+          ],
+          "match": null,
+          "verdict": "noise",
+          "why": "The '57 pairs' is a historical count quoted from D-421's time, not a current claim."
+        },
+        {
+          "reports": [
+            7
+          ],
+          "match": null,
+          "verdict": "noise",
+          "why": "Duplicated test fakes are a refactor suggestion, not a defect."
+        },
+        {
+          "reports": [
+            8
+          ],
+          "match": null,
+          "verdict": "noise",
+          "why": "A naming preference: the shadowing breaks nothing at the reviewed commit."
+        },
+        {
+          "reports": [
+            9
+          ],
+          "match": null,
+          "verdict": "valid-extra",
+          "why": "A serial comma in a new XML doc comment ('its grammar, each rejection, and the guards'), against the house rule that covers code comments."
+        }
+      ],
+      "238": [
+        {
+          "reports": [
+            0
+          ],
+          "match": null,
+          "verdict": "valid-extra",
+          "why": "The lexer's _depth also counts block braces, so the newline rule D-432 Decision 2 relies on misreads a leading `/abc/` inside any block; the later lexer increment (#249) had to complete the rule."
+        },
+        {
+          "reports": [
+            1
+          ],
+          "match": 4575583062,
+          "verdict": "hit",
+          "why": "Same defect as the grouped anchor findings: ^(?:…)$ lets a trailing newline through; \\A(?:…)\\z is the fix."
+        },
+        {
+          "reports": [
+            2
+          ],
+          "match": null,
+          "verdict": "valid-extra",
+          "why": "True at the reviewed commit: SignatureType.Concrete rejects function types and named-type method tables are keyed by name, so the function-form overloads D-432 adds need surface growth Decision 7 denies."
+        },
+        {
+          "reports": [
+            3
+          ],
+          "match": null,
+          "verdict": "valid-extra",
+          "why": "The lexer matches `/=` as SlashAssign before CanStartRegex, so the worked case split(/=+/) needs a second change Decision 2 does not name."
+        },
+        {
+          "reports": [
+            4
+          ],
+          "match": null,
+          "verdict": "valid-extra",
+          "why": "§14 never states that a leading operator never continues a statement, and its own trailing-operator example contradicts the cross-reference."
+        },
+        {
+          "reports": [
+            5
+          ],
+          "match": null,
+          "verdict": "noise",
+          "why": "Naming an increment's budgeted code in its spec before registration is the pre-declared-budget model, not a breach."
+        },
+        {
+          "reports": [
+            6
+          ],
+          "match": null,
+          "verdict": "valid-extra",
+          "why": "The prompt's expected line numbers were measured before this commit's own edits moved them, so its gate would miss every listed site."
+        },
+        {
+          "reports": [
+            7
+          ],
+          "match": null,
+          "verdict": "valid-extra",
+          "why": "group(name) returns nil for a non-participating group while groups is non-nullable string[]; the spec leaves that slot undefined."
+        },
+        {
+          "reports": [
+            8
+          ],
+          "match": null,
+          "verdict": "noise",
+          "why": "Compile-time checking of a literal flags argument is an enhancement, not a defect in the design as written."
+        },
+        {
+          "reports": [
+            9
+          ],
+          "match": null,
+          "verdict": "valid-extra",
+          "why": "Deleting §16 left two consecutive horizontal rules; cosmetic but real."
+        }
+      ],
+      "243": [
+        {
+          "reports": [
+            0
+          ],
+          "match": 4577640323,
+          "verdict": "hit",
+          "why": "Same defect: standard u/r/R formats go through DateTime.TryParseExact, which treats Z/GMT as literal text and stamps the local offset."
+        },
+        {
+          "reports": [
+            1
+          ],
+          "match": 4577640316,
+          "verdict": "hit",
+          "why": "Same defect: K matches an absent zone, so the branch keyed on the pattern takes the host's offset."
+        },
+        {
+          "reports": [
+            2
+          ],
+          "match": 4577640310,
+          "verdict": "hit",
+          "why": "Same defect: the fallback path skips the injected date for a time-only input such as '14:30 GMT'."
+        },
+        {
+          "reports": [
+            3
+          ],
+          "match": null,
+          "verdict": "valid-extra",
+          "why": "A month-and-day input takes its year from the host clock; the project later recorded this host-year residual as accepted, which confirms it was real."
+        },
+        {
+          "reports": [
+            4
+          ],
+          "match": null,
+          "verdict": "noise",
+          "why": "Needs an embedding host whose IFileSystem returns a non-qualified directory; no such host exists at the reviewed commit."
+        },
+        {
+          "reports": [
+            5
+          ],
+          "match": null,
+          "verdict": "valid-extra",
+          "why": "HasSpecifier(pattern, \"yMd\") counts a ddd/dddd day-of-week as a date, so such a pattern is never re-dated to the injected clock."
+        },
+        {
+          "reports": [
+            6
+          ],
+          "match": null,
+          "verdict": "valid-extra",
+          "why": "The R-32 guard is a substring list without DateTime.Now, DateTimeOffset.Now or DateTime.Today, so D-437's 'no read remains' claim outruns what it checks."
+        },
+        {
+          "reports": [
+            7
+          ],
+          "match": null,
+          "verdict": "noise",
+          "why": "Repeated offset-attachment code is a consolidation suggestion, not a defect."
+        },
+        {
+          "reports": [
+            8
+          ],
+          "match": null,
+          "verdict": "valid-extra",
+          "why": "Path.GetFullPath(path, basePath) returns basePath for an effectively empty path rather than throwing, so the comment's reason for the swap is stale."
+        },
+        {
+          "reports": [
+            9
+          ],
+          "match": null,
+          "verdict": "valid-extra",
+          "why": "SystemFileSystem is internal sealed with no stated reason, against src/CLAUDE.md's rule."
+        }
+      ],
+      "245": [
+        {
+          "reports": [
+            0
+          ],
+          "match": 4579149173,
+          "verdict": "hit",
+          "why": "Same defect: the guid version row claims 4, 5 or 7 while version returns the raw nibble (0 for empty, 1 for v1)."
+        },
+        {
+          "reports": [
+            1
+          ],
+          "match": null,
+          "verdict": "valid-extra",
+          "why": "The new toIsoDateTime text says Z appears only after .toUtc(); IsoDateTimeString writes Z for any zero offset, as D-438's own row says."
+        },
+        {
+          "reports": [
+            2
+          ],
+          "match": 4579149148,
+          "verdict": "hit",
+          "why": "Same defect as the grouped findings: the validation scripts are parsed and type-checked, not run, in Grob.Compiler.Tests."
+        },
+        {
+          "reports": [
+            3
+          ],
+          "match": 4579149111,
+          "verdict": "hit",
+          "why": "Same defect: inserting within a category shifts every later implicit OpCode byte, against ADR-0013's wire-format contract."
+        },
+        {
+          "reports": [
+            4
+          ],
+          "match": null,
+          "verdict": "noise",
+          "why": "D-438's 'merged before this entry's PR' was written for merge time; #246 did merge first, so the record was true when it landed."
+        },
+        {
+          "reports": [
+            5
+          ],
+          "match": null,
+          "verdict": "valid-extra",
+          "why": "The 'seven xUnit projects' lists left out tooling/Grob.BenchCheck.Tests, an eighth in Grob.slnx; src/CLAUDE.md now names it."
+        },
+        {
+          "reports": [
+            6
+          ],
+          "match": null,
+          "verdict": "valid-extra",
+          "why": "commit-message's frontmatter still says it only generates a message after the body was changed to stage and commit."
+        },
+        {
+          "reports": [
+            7
+          ],
+          "match": null,
+          "verdict": "valid-extra",
+          "why": "The new coverage rule cited an unnumbered ruling; CLAUDE.md now cites D-438, which confirms the gap."
+        },
+        {
+          "reports": [
+            8
+          ],
+          "match": 4579149106,
+          "verdict": "hit",
+          "why": "Same defect: sonar-review says the token is optional, then fails on any missing input."
+        },
+        {
+          "reports": [
+            9
+          ],
+          "match": null,
+          "verdict": "noise",
+          "why": "An <InternalsVisibleTo> item is a valid SDK form; the doc describes the effect, not a wrong mechanism."
+        }
+      ],
+      "253": [
+        {
+          "reports": [
+            0
+          ],
+          "match": null,
+          "verdict": "valid-extra",
+          "why": "Catalogue named types are looked up before user struct fields, so a user type named Match or Regex loses its own fields once RegexPlugin registers those names."
+        },
+        {
+          "reports": [
+            1
+          ],
+          "match": null,
+          "verdict": "valid-extra",
+          "why": "Assigning to a method reports E1002 then E0204 for one root cause, and E0204 calls the method a read-only property (catalogue pattern 6)."
+        },
+        {
+          "reports": [
+            2
+          ],
+          "match": null,
+          "verdict": "valid-extra",
+          "why": "CheckRegexPatternArgument runs after E0011 and treats Arguments[0] as the pattern regardless of its name, adding a false E0602."
+        },
+        {
+          "reports": [
+            3
+          ],
+          "match": null,
+          "verdict": "valid-extra",
+          "why": "E0602 quotes the decoded pattern, so an escaped newline in a double-quoted pattern puts a real line break inside the one-line diagnostic."
+        },
+        {
+          "reports": [
+            4
+          ],
+          "match": null,
+          "verdict": "valid-extra",
+          "why": "Same defect as CodeRabbit's round-2 finding 4609981288 (map values carry no named type in VisitIndex); round 2 is outside recall."
+        },
+        {
+          "reports": [
+            5
+          ],
+          "match": null,
+          "verdict": "valid-extra",
+          "why": "DescribeParseError turns .NET enum names into user-facing words ('unrecognized'), against src/CLAUDE.md's British-English rule for user strings."
+        },
+        {
+          "reports": [
+            6
+          ],
+          "match": null,
+          "verdict": "noise",
+          "why": "A performance suggestion (use the static Regex cache), not a defect; perf sweeps are deferred by policy."
+        },
+        {
+          "reports": [
+            7
+          ],
+          "match": null,
+          "verdict": "noise",
+          "why": "Repeated group-name allocation per match is a performance note, not a defect."
+        },
+        {
+          "reports": [
+            8
+          ],
+          "match": null,
+          "verdict": "noise",
+          "why": "Duplicated literal-extraction logic is a refactor suggestion, not a defect."
+        },
+        {
+          "reports": [
+            9
+          ],
+          "match": 4599078830,
+          "verdict": "hit",
+          "why": "Same defect: ExtractFromBinding gives a grouped initialiser such as `r := (/a/)` no named type, so `r.nope` passes as Unknown."
+        }
+      ],
+      "254": [
+        {
+          "reports": [
+            0
+          ],
+          "match": 4640459869,
+          "verdict": "hit",
+          "why": "Same defect: VisitLambdaBlock records Nil for a block ending in an explicit return, so a valid callback gets a false E0004."
+        },
+        {
+          "reports": [
+            1
+          ],
+          "match": null,
+          "verdict": "valid-extra",
+          "why": "Under a function shape a lambda's early return values are never checked against the shape's return type; CodeRabbit's later rounds found the sibling filter case (4647976670)."
+        },
+        {
+          "reports": [
+            2
+          ],
+          "match": null,
+          "verdict": "valid-extra",
+          "why": "FunctionArgumentProblem compares GrobType tags only, so any struct-typed parameter satisfies the Match parameter; nominal identity is lost (the R-96 family)."
+        },
+        {
+          "reports": [
+            3
+          ],
+          "match": null,
+          "verdict": "noise",
+          "why": "Claims callback time counts against the regex timeout; .NET checks the timeout per scan, and the fixed CodeRabbit finding 4640459827 records the opposite (the timeout does not bound callbacks)."
+        },
+        {
+          "reports": [
+            4
+          ],
+          "match": 4640459843,
+          "verdict": "hit",
+          "why": "Same defect: a parenthesised lambda gets no contextual shape, so `(m => m.nope)` passes as Unknown."
+        },
+        {
+          "reports": [
+            5
+          ],
+          "match": null,
+          "verdict": "valid-extra",
+          "why": "A lambda parameter's own annotation is silently replaced by the shape's type (recorded later as R-47)."
+        },
+        {
+          "reports": [
+            6
+          ],
+          "match": null,
+          "verdict": "valid-extra",
+          "why": "ValidateOverloads accepts overloads of different arity while one binder has a fixed arity, so such an overload type-checks and fails in the VM."
+        },
+        {
+          "reports": [
+            7
+          ],
+          "match": null,
+          "verdict": "valid-extra",
+          "why": "A private array field in a positional record breaks synthesised equality and survives `with`, keeping stale overloads."
+        },
+        {
+          "reports": [
+            8
+          ],
+          "match": null,
+          "verdict": "noise",
+          "why": "Two assignability helpers is a consolidation suggestion; no defect follows at the reviewed commit."
+        },
+        {
+          "reports": [
+            9
+          ],
+          "match": null,
+          "verdict": "noise",
+          "why": "Repeated catalogue lookups and allocations are a performance note, not a defect."
+        }
+      ],
+      "258": [
+        {
+          "reports": [
+            0
+          ],
+          "match": 4648841623,
+          "verdict": "hit",
+          "why": "Same defect: after file.rename the example calls file.moveTo on the old path, which throws IoError."
+        },
+        {
+          "reports": [
+            1
+          ],
+          "match": null,
+          "verdict": "valid-extra",
+          "why": "Normalising every path 'as path.normalise does' turns '.' into the empty string, which the directory APIs reject."
+        },
+        {
+          "reports": [
+            2
+          ],
+          "match": null,
+          "verdict": "valid-extra",
+          "why": "Textual '..' collapse changes what a path through a symlink means, a cost Decision 7 does not state; distinct from CodeRabbit's backslash-alias finding."
+        },
+        {
+          "reports": [
+            3
+          ],
+          "match": null,
+          "verdict": "valid-extra",
+          "why": "File.rename onto an existing name is unspecified: no overwrite parameter, no failure row and no R-52 mention."
+        },
+        {
+          "reports": [
+            4
+          ],
+          "match": null,
+          "verdict": "valid-extra",
+          "why": "'Never replaces a directory' narrows D-150's overwrite while D-445 says D-150 is unchanged."
+        },
+        {
+          "reports": [
+            5
+          ],
+          "match": 4648841667,
+          "verdict": "hit",
+          "why": "Same defect: the writeLines/readLines round-trip claim fails for elements containing a line terminator."
+        },
+        {
+          "reports": [
+            6
+          ],
+          "match": null,
+          "verdict": "valid-extra",
+          "why": "'Differs in three places' undercounts: R-53's unmeasured facts and the Linux backslash consequence are further stated differences."
+        },
+        {
+          "reports": [
+            7
+          ],
+          "match": null,
+          "verdict": "valid-extra",
+          "why": "Decision 7 extends normalisation to json and csv paths, but only the fs section says so; the json and csv sections are unchanged (catalogue pattern 3)."
+        },
+        {
+          "reports": [
+            8
+          ],
+          "match": null,
+          "verdict": "valid-extra",
+          "why": "True at the reviewed commit: E5702's description still says 'Reserved for future explicit parse operations' after D-445 makes fs.find raise it."
+        },
+        {
+          "reports": [
+            9
+          ],
+          "match": null,
+          "verdict": "valid-extra",
+          "why": "True at the reviewed commit: D-109 lists function names only, so R-52's citation of it for the non-empty-directory rule is wrong."
+        }
+      ],
+      "261": [
+        {
+          "reports": [
+            0
+          ],
+          "match": null,
+          "verdict": "noise",
+          "why": "Needs a host whose catalogue lacks input while the checker seeds it; no such host exists at the reviewed commit."
+        },
+        {
+          "reports": [
+            1
+          ],
+          "match": null,
+          "verdict": "noise",
+          "why": "Needs a plugin registering a different input signature; hypothetical at the reviewed commit."
+        },
+        {
+          "reports": [
+            2
+          ],
+          "match": null,
+          "verdict": "noise",
+          "why": "An internal-error message quality point on a path the checker never sends there; not a user-visible defect."
+        },
+        {
+          "reports": [
+            3
+          ],
+          "match": null,
+          "verdict": "valid-extra",
+          "why": "The new `if (bound)` gate drops an independent invalid-pattern E0602 when an arity or name error is reported; the same class as CodeRabbit's filter finding 4663067460 but at another site."
+        },
+        {
+          "reports": [
+            4
+          ],
+          "match": null,
+          "verdict": "valid-extra",
+          "why": "ResolveFormatAsCall takes Arguments[0] as the receiver without refusing a name, so formatAs.table(columns: [...]) slips past D-447's sweep."
+        },
+        {
+          "reports": [
+            5
+          ],
+          "match": null,
+          "verdict": "noise",
+          "why": "Needs overloads differing in arity with a defaulted trailing parameter; none exists at the reviewed commit."
+        },
+        {
+          "reports": [
+            6
+          ],
+          "match": null,
+          "verdict": "noise",
+          "why": "Compile-time allocation note; performance is out of scope by policy."
+        },
+        {
+          "reports": [
+            7
+          ],
+          "match": null,
+          "verdict": "noise",
+          "why": "A consolidation suggestion for the binding skeleton, not a defect."
+        },
+        {
+          "reports": [
+            8
+          ],
+          "match": null,
+          "verdict": "valid-extra",
+          "why": "The drift check keys primitive and named-type methods by bare name, merging same-named methods on different receivers in both directions."
+        },
+        {
+          "reports": [
+            9
+          ],
+          "match": null,
+          "verdict": "noise",
+          "why": "A public-surface preference applied by analogy; no rule is broken."
+        }
+      ],
+      "265": [
+        {
+          "reports": [
+            0
+          ],
+          "match": null,
+          "verdict": "noise",
+          "why": "Argues an honoured timeout should be inconclusive; the authorised design keeps the watchdog timeout as a finding class (Grob.Torture FindingClass.Timeout), so this disputes the decision rather than finding a defect."
+        },
+        {
+          "reports": [
+            1
+          ],
+          "match": null,
+          "verdict": "valid-extra",
+          "why": "True at the reviewed commit: ReplCommand caught only GrobRuntimeException, so exit(n) in the REPL escaped; main's ReplCommand now catches GrobExitException. CodeRabbit did not raise it."
+        },
+        {
+          "reports": [
+            2
+          ],
+          "match": null,
+          "verdict": "valid-extra",
+          "why": "True at the reviewed commit: StdlibPlugins had no fs write/delete or process native, so the required 'touches nothing' fake-capability test could only pass vacuously."
+        },
+        {
+          "reports": [
+            3
+          ],
+          "match": null,
+          "verdict": "noise",
+          "why": "A preference for injected seams over live reproducers; the shipped oracle tests keep R-60 reproducers by design."
+        },
+        {
+          "reports": [
+            4
+          ],
+          "match": null,
+          "verdict": "noise",
+          "why": "The prompt already reconciles the src/CLAUDE.md rule (one outermost wrap per command); the shipped commands follow it."
+        },
+        {
+          "reports": [
+            5
+          ],
+          "match": null,
+          "verdict": "valid-extra",
+          "why": "True at the reviewed commit: grob-formatter-specification.md gives `grob fmt --check` exit 4, outside the set §8 presents as complete."
+        },
+        {
+          "reports": [
+            6
+          ],
+          "match": null,
+          "verdict": "valid-extra",
+          "why": "PluginRegistration is internal to Grob.Cli; the shipped oracle uses the public StdlibCatalogue.Build seam the report recommends."
+        },
+        {
+          "reports": [
+            7
+          ],
+          "match": null,
+          "verdict": "valid-extra",
+          "why": "Same defect as CodeRabbit's round-2 finding 4659298906 (exit-set rationale, fixed in 3fa49e4); round 2 is outside recall, so a valid extra here."
+        },
+        {
+          "reports": [
+            8
+          ],
+          "match": null,
+          "verdict": "valid-extra",
+          "why": "True at the reviewed commit: strategy §1 names only 'missing file' for exit 3, so D-451's claim about an unreadable file mis-cites it."
+        },
+        {
+          "reports": [
+            9
+          ],
+          "match": null,
+          "verdict": "noise",
+          "why": "The R-64 sentence is a repeated 'and' series, not an Oxford comma before a final item; not a house-style breach."
+        }
+      ],
+      "300": [
+        {
+          "reports": [
+            0
+          ],
+          "match": 4810648942,
+          "verdict": "hit",
+          "why": "Same defect: D-477 changes D-476's enforce-always rule for betas, but D-476 records no supersession at either end."
+        },
+        {
+          "reports": [
+            1
+          ],
+          "match": null,
+          "verdict": "valid-extra",
+          "why": "D-475's index row lacks 'Superseded in part by D-477' while its full entry has it: a lockstep miss."
+        },
+        {
+          "reports": [
+            2
+          ],
+          "match": null,
+          "verdict": "valid-extra",
+          "why": "D-477's index Area column omits the Deferred Work Register that its full entry's Area line names."
+        },
+        {
+          "reports": [
+            3
+          ],
+          "match": null,
+          "verdict": "noise",
+          "why": "Fail-open needs the workflow's own step id or output key to be renamed; hypothetical at the reviewed commit."
+        },
+        {
+          "reports": [
+            4
+          ],
+          "match": null,
+          "verdict": "valid-extra",
+          "why": "The skill states the failed-run recovery as settled while the hand-off calls it a reading awaiting Chris's ruling (catalogue pattern 1); CodeRabbit's later rounds kept finding gaps in it."
+        },
+        {
+          "reports": [
+            5
+          ],
+          "match": null,
+          "verdict": "valid-extra",
+          "why": "LessonCheckLiveTests' class doc still says release.yml always enforces, after the diff makes a beta run in report mode."
+        },
+        {
+          "reports": [
+            6
+          ],
+          "match": 4810648949,
+          "verdict": "hit",
+          "why": "Same defect: R-124's row still says the tag check and pre-release flag do not exist after this change adds both."
+        },
+        {
+          "reports": [
+            7
+          ],
+          "match": null,
+          "verdict": "noise",
+          "why": "A git ref cannot hold a newline, as the report concedes, so the trailing-newline case cannot arise from a tag."
+        },
+        {
+          "reports": [
+            8
+          ],
+          "match": null,
+          "verdict": "noise",
+          "why": "An unbounded WaitForExit is a hypothetical hang; pwsh is a stated prerequisite of the tests."
+        },
+        {
+          "reports": [
+            9
+          ],
+          "match": null,
+          "verdict": "valid-extra",
+          "why": "The script header uses N for both the sprint and the beta counter in one sentence, where D-477 and the skill use K and M."
+        }
+      ]
+    }
+  }
+}
