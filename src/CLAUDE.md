@@ -70,8 +70,8 @@ Grob.Consistency.Tests   <- references tooling/Grob.DriftCheck
 Grob.Torture.Tests       <- references tooling/Grob.Torture
 ```
 
-`tooling/Grob.BenchCheck.Tests` sits beside its tool, outside `tests/`, and is not
-counted here.
+`tooling/Grob.BenchCheck.Tests` and `tooling/Grob.ReviewReplay.Tests` sit beside their
+tools, outside `tests/`, and are not counted here.
 
 `Grob.Cli`, `Grob.Lsp` and the plugins have no test project of their own; the CLI is
 tested through `Grob.Integration.Tests`. A new production reference from a test

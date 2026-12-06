@@ -1,0 +1,6 @@
+{
+  "about": "Fixed on 6 December 2026, before any tuning. Qualifying PRs carry at least three round-1 CodeRabbit findings answered 'Fixed in' (24 of #228 to #301). Held out: the eight most recent qualifying PRs that did not contribute to the starting pattern catalogue. Tuning: twelve of the rest, mixing docs, compiler, stdlib, runtime and tooling PRs. Catalogue lists the PRs the catalogue in prompts/sprint-9/local-review-skill.md was mined from (#233 to #262, #288, #291, #292 and #300); none is held out. #301 added that prompt but contributed no catalogue pattern.",
+  "tuning": [229, 233, 237, 238, 243, 245, 253, 254, 258, 261, 265, 300],
+  "heldOut": [268, 269, 271, 281, 293, 296, 299, 301],
+  "catalogue": [233, 234, 237, 238, 242, 243, 244, 245, 249, 250, 253, 254, 255, 256, 257, 258, 259, 260, 261, 262, 288, 291, 292, 300]
+}

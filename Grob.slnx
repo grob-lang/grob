@@ -30,6 +30,8 @@
     <Project Path="tooling\Grob.BenchCheck\Grob.BenchCheck.csproj" />
     <Project Path="tooling\Grob.BenchCheck.Tests\Grob.BenchCheck.Tests.csproj" />
     <Project Path="tooling\Grob.DriftCheck\Grob.DriftCheck.csproj" />
+    <Project Path="tooling\Grob.ReviewReplay\Grob.ReviewReplay.csproj" />
+    <Project Path="tooling\Grob.ReviewReplay.Tests\Grob.ReviewReplay.Tests.csproj" />
     <Project Path="tooling\Grob.Torture\Grob.Torture.csproj" />
   </Folder>
 </Solution>

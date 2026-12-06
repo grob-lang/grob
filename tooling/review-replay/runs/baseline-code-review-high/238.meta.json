@@ -1,0 +1,13 @@
+{
+  "pr": 238,
+  "commit": "1544f51d9c1beba125e59dee9bd0229b61221847",
+  "base": "ce0b1ec4f0b689c9bac0729496ef2bd0099908f4",
+  "mode": "headless",
+  "prompt": "/code-review high",
+  "model": "opus",
+  "effort": "high",
+  "seconds": 336,
+  "costUsd": 2.0696890000000003,
+  "source": "result-text",
+  "findings": 10
+}
