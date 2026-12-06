@@ -137,7 +137,13 @@ branch (never `main`) and confirm PR 1 has merged before session B starts its br
    A verdict belongs to the defect, never to a single report, so a duplicate is never a hit.
    The scorer reports:
    - **recall**: the number of distinct *fixed* CodeRabbit findings matched by a *hit*
-     defect, over the number of *fixed* CodeRabbit findings;
+     defect, over the number of *fixed* CodeRabbit findings. **Open, for session A to settle
+     before the baseline is scored:** CodeRabbit can post one defect as several findings, for
+     example one fact wrong at three sibling sites, and a local defect matches only one of
+     them, so it scores at most a third. Decide from the mined data whether CodeRabbit's
+     findings are grouped into defects too, and whether a local report must name every site
+     to match the group. Record the rule in the ledger and the PR. The 70% and 50% bars rest
+     on this unit;
    - **the local noise rate**: the *noise* defects plus every duplicate, over every report the
      run made less the primaries of *excluded* defects. A duplicate counts as noise whatever
      its defect's verdict, since each is one more report to triage;
