@@ -21,9 +21,10 @@ public static partial class StreamConverter {
     [GeneratedRegex(@"^\s*\d+\.\s+`([^`]+?):(\d+)(?:-\d+)?`:\s?(.*)$", RegexOptions.None, 1000)]
     private static partial Regex ListItem();
 
-    // A clean verdict is the whole result and one sentence: "No findings.", "0 findings: the
-    // diff is clean." A clean opening followed by more prose is not a clean run.
-    [GeneratedRegex(@"^\s*(?:no findings|0 findings|(?:i found )?no issues)\b[^.\n]*\.?\s*$", RegexOptions.IgnoreCase, 1000)]
+    // A clean verdict is one of a few fixed sentences and the whole result: "No findings.",
+    // "0 findings: the diff is clean.", "No issues found.", "I found no issues." Any other
+    // wording, even one sentence, could carry a claim, so it is rejected, not read as clean.
+    [GeneratedRegex(@"^\s*(?:(?:no|0) findings(?:[:;,] the diff is clean)?|no issues found|i found no issues)\.?\s*$", RegexOptions.IgnoreCase, 1000)]
     private static partial Regex NothingFound();
 
     [GeneratedRegex(@"\n{3,}", RegexOptions.None, 1000)]
@@ -35,10 +36,10 @@ public static partial class StreamConverter {
         JsonElement? lastReport = null;
         JsonElement? result = null;
         foreach (var line in jsonl.TrimStart('﻿').Split('\n')) {
-            if (!TryParse(line, out var e) || !e.TryGetProperty("type", out var type)) {
+            if (!TryParse(line, out var e)) {
                 continue;
             }
-            switch (type.GetString()) {
+            switch (Str(e, "type")) {
                 case "assistant" when IsTopLevel(e) && FindReportCall(e) is { } input:
                     lastReport = input;
                     break;
@@ -60,8 +61,7 @@ public static partial class StreamConverter {
         if (lastReport is { } report) {
             return new StreamResult(FromReportCall(report), ReportFindingsSource, cost, ms);
         }
-        var text = r.TryGetProperty("result", out var t) ? t.GetString() ?? "" : "";
-        return new StreamResult(ParseFindingList(text), ResultTextSource, cost, ms);
+        return new StreamResult(ParseFindingList(Str(r, "result")), ResultTextSource, cost, ms);
     }
 
     internal static List<LocalReport> ParseFindingList(string text) {
@@ -96,6 +96,9 @@ public static partial class StreamConverter {
         var reports = new List<LocalReport>();
         if (!input.TryGetProperty("findings", out var findings)) {
             return reports;
+        }
+        if (findings.ValueKind != JsonValueKind.Array) {
+            throw new InvalidDataException("The ReportFindings call's 'findings' is not a list.");
         }
         foreach (var f in findings.EnumerateArray()) {
             var comment = Str(f, "summary");

@@ -82,7 +82,9 @@ public sealed class StreamConverterTests {
     [Theory]
     [InlineData("No findings.")]
     [InlineData("0 findings: the diff is clean.")]
-    [InlineData("I found no issues worth reporting.")]
+    [InlineData("No issues found.")]
+    [InlineData("I found no issues.")]
+    [InlineData("  no findings  ")]
     public void A_result_that_says_there_are_no_findings_is_an_empty_run(string text) {
         var result = StreamConverter.Convert(Init() + Result(text));
 
@@ -93,6 +95,9 @@ public sealed class StreamConverterTests {
     [Theory]
     [InlineData("No issues in the documentation. However, src/A.cs:7 dereferences a null value and crashes.")]
     [InlineData("No findings in the docs.\nBut the parser at src/B.cs:3 drops a token.")]
+    [InlineData("No issues in the documentation, but the parser crashes.")]
+    [InlineData("No findings, but src/A.cs:7 dereferences a null value.")]
+    [InlineData("I found no issues worth reporting except the parser crash.")]
     public void A_clean_verdict_followed_by_more_prose_is_an_error(string text) {
         var ex = Assert.Throws<InvalidDataException>(() => StreamConverter.Convert(Init() + Result(text)));
         Assert.Equal("The review's result has no finding list and does not say it found nothing.", ex.Message);
@@ -114,6 +119,38 @@ public sealed class StreamConverterTests {
     public void A_result_with_no_parseable_list_is_an_error() {
         var ex = Assert.Throws<InvalidDataException>(() => StreamConverter.Convert(Init() + Result("Here is a summary in prose.")));
         Assert.Equal("The review's result has no finding list and does not say it found nothing.", ex.Message);
+    }
+
+    [Fact]
+    public void A_result_text_that_is_not_a_string_is_an_error() {
+        var result = Line(new JsonObject { ["type"] = "result", ["subtype"] = "success", ["result"] = 5 });
+
+        var ex = Assert.Throws<InvalidDataException>(() => StreamConverter.Convert(Init() + result));
+
+        Assert.Equal("The review's result has no finding list and does not say it found nothing.", ex.Message);
+    }
+
+    [Fact]
+    public void A_report_call_whose_findings_are_not_a_list_is_an_error() {
+        var input = new JsonObject { ["findings"] = "none" };
+
+        var ex = Assert.Throws<InvalidDataException>(() => StreamConverter.Convert(Init() + ToolUse("ReportFindings", input) + Result("No findings.")));
+
+        Assert.Equal("The ReportFindings call's 'findings' is not a list.", ex.Message);
+    }
+
+    [Fact]
+    public void A_tool_call_other_than_report_findings_leaves_the_text_as_the_source() {
+        var stream = Init() + ToolUse("Read", new JsonObject { ["file_path"] = "src/A.cs" }) + Result(ResultText);
+
+        Assert.Equal("result-text", StreamConverter.Convert(stream).Source);
+    }
+
+    [Fact]
+    public void An_event_whose_type_is_not_a_string_is_skipped() {
+        var odd = Line(new JsonObject { ["type"] = 5 });
+
+        Assert.Empty(StreamConverter.Convert(Init() + odd + Result("No findings.")).Reports);
     }
 
     [Fact]

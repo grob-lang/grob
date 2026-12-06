@@ -12,7 +12,8 @@ public static class Ndjson {
 
     /// <summary>The findings in output order; other record types are skipped.</summary>
     /// <exception cref="InvalidDataException">
-    /// A line is not JSON, a finding lacks a field, or the file has no <c>complete</c> record
+    /// A line is not a JSON object, a finding lacks a field or holds one of the wrong kind, or
+    /// the file has no <c>complete</c> record
     /// counting the findings read, so it was cut short.
     /// </exception>
     public static IReadOnlyList<LocalReport> Parse(string text) {
@@ -26,12 +27,16 @@ public static class Ndjson {
             var where = $"NDJSON line {i + 1}: ";
             using var doc = ParseLine(lines[i], where);
             var root = doc.RootElement;
-            var type = root.TryGetProperty("type", out var t) ? t.GetString() : null;
+            if (root.ValueKind != JsonValueKind.Object) {
+                throw new InvalidDataException($"{where}a record is not a JSON object.");
+            }
+            var type = root.TryGetProperty("type", out var t) && t.ValueKind == JsonValueKind.String ? t.GetString() : null;
             if (type == "finding") {
                 reports.Add(new LocalReport(Text(root, "severity", where), Text(root, "fileName", where),
                     StartLine(root, where), Text(root, "comment", where)));
             } else if (type == "complete") {
-                complete = (where, root.TryGetProperty("findings", out var n) && n.TryGetInt32(out var c) ? c : null);
+                complete = (where, root.TryGetProperty("findings", out var n) && n.ValueKind == JsonValueKind.Number
+                    && n.TryGetInt32(out var c) ? c : null);
             }
         }
         CheckComplete(complete, reports.Count);
@@ -98,5 +103,8 @@ public static class Ndjson {
     private static JsonElement Field(JsonElement e, string name, string where) =>
         e.TryGetProperty(name, out var v) ? v : throw new InvalidDataException($"{where}a finding has no '{name}'.");
 
-    private static string Text(JsonElement e, string name, string where) => Field(e, name, where).GetString() ?? "";
+    private static string Text(JsonElement e, string name, string where) =>
+        Field(e, name, where) is { ValueKind: JsonValueKind.String } v
+            ? v.GetString() ?? ""
+            : throw new InvalidDataException($"{where}'{name}' is not a string.");
 }

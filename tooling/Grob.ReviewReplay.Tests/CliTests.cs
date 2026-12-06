@@ -30,10 +30,9 @@ public sealed class CliTests : IDisposable {
         }
     }
 
-    private Corpus WriteCorpus() {
+    private void WriteCorpus() {
         WriteSplitAndCache();
         Assert.Equal(0, Run("mine", "--cache", P("cache"), "--split", P("split.json"), "--out", P("corpus.json")).Code);
-        return Json.Read<Corpus>(File.ReadAllText(P("corpus.json")), "corpus");
     }
 
     [Fact]
@@ -131,6 +130,22 @@ public sealed class CliTests : IDisposable {
         Assert.Contains("missing --model.", Run(ConvertArgs("--prompt", "p", "--effort", "e")).Err);
         Assert.Contains("missing --effort.", Run(ConvertArgs("--prompt", "p", "--model", "m")).Err);
         Assert.False(File.Exists(P("265.ndjson")));
+    }
+
+    [Fact]
+    public void Convert_removes_its_findings_file_when_the_meta_write_fails() {
+        File.WriteAllText(P("s.jsonl"), """{"type":"result","subtype":"success","result":"No findings."}""" + "\n");
+        string[] args = [.. ConvertArgs("--prompt", "p", "--model", "m", "--effort", "e")
+            .Select(a => a == P("265.meta.json") ? P("missing/265.meta.json") : a)];
+
+        var (code, _, err) = Run(args);
+        Assert.Equal(2, code);
+        Assert.Contains(P("missing/265.meta.json").Replace('/', Path.DirectorySeparatorChar), err.Replace('/', Path.DirectorySeparatorChar));
+        Assert.False(File.Exists(P("265.ndjson")));
+
+        Directory.CreateDirectory(P("missing"));
+        Assert.Equal(0, Run(args).Code);
+        Assert.True(File.Exists(P("missing/265.meta.json")));
     }
 
     [Fact]

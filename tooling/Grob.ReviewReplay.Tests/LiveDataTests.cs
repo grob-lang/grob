@@ -52,9 +52,13 @@ public sealed class LiveDataTests {
         var corpus = LoadCorpus();
         var ledger = LoadLedger();
 
+        var split = corpus.Split;
+        IReadOnlyList<int>[] sets = [split.Tuning, split.HeldOut, [.. split.Tuning, .. split.HeldOut]];
+
         foreach (var (run, entries) in ledger.Runs) {
-            var prs = entries.Keys.Select(k => int.Parse(k, CultureInfo.InvariantCulture)).ToList();
-            Assert.Empty(corpus.Split.Tuning.Except(prs));
+            var judged = entries.Keys.Select(k => int.Parse(k, CultureInfo.InvariantCulture)).Order().ToList();
+            var prs = Array.Find(sets, s => s.Order().SequenceEqual(judged));
+            Assert.True(prs is not null, $"{run} judges {string.Join(", ", judged)}, which is not the whole tuning, held-out or full set.");
             var reports = prs.ToDictionary(n => n,
                 n => Ndjson.Parse(File.ReadAllText(Path.Join(Data, "runs", run, $"{n}.ndjson"))));
 

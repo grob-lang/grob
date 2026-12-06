@@ -85,9 +85,10 @@ public static class Cli {
         File.WriteAllText(outPath, Json.Write(new Corpus(CorpusAbout, "grob-lang/grob", split, prs)));
     }
 
-    // Every option is resolved and every check made before either file is written, so a
-    // failed convert leaves no half-written run behind. A judged run is never overwritten:
-    // the ledger's verdicts index its reports by position.
+    // Every option is resolved and every check made before either file is written, and a
+    // write that fails removes the files this convert created, so a failed convert leaves no
+    // half-written run behind. A judged run is never overwritten: the ledger's verdicts index
+    // its reports by position.
     private static void Convert(Options o, TextWriter stdout) {
         var streamPath = o.Required("stream");
         var outPath = o.Required("out");
@@ -101,8 +102,18 @@ public static class Cli {
         var result = StreamConverter.Convert(File.ReadAllText(streamPath));
         var meta = new RunMeta(pr, commit, baseSha, mode, prompt, model, effort, seconds,
             result.CostUsd, result.Source, result.Reports.Count);
-        File.WriteAllText(outPath, Ndjson.Write(result.Reports));
-        File.WriteAllText(metaPath, Json.Write(meta));
+        try {
+            File.WriteAllText(outPath, Ndjson.Write(result.Reports));
+            File.WriteAllText(metaPath, Json.Write(meta));
+        } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) {
+            // Neither file existed before this convert (checked above), so any that exists now is
+            // ours to remove. The existence check keeps a missing directory from replacing the
+            // write's own error.
+            foreach (var created in new[] { outPath, metaPath }.Where(File.Exists)) {
+                File.Delete(created);
+            }
+            throw;
+        }
         stdout.WriteLine($"{result.Reports.Count} finding(s) from {result.Source}");
     }
 

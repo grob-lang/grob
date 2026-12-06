@@ -44,6 +44,34 @@ public sealed class NdjsonTests {
         Assert.Equal("NDJSON line 1: 'startLine' is not a whole number.", ex.Message);
     }
 
+    [Theory]
+    [InlineData("severity", "1")]
+    [InlineData("fileName", "null")]
+    [InlineData("comment", "[\"c\"]")]
+    public void A_text_field_that_is_not_a_string_is_invalid_data(string field, string value) {
+        var fields = new Dictionary<string, string> { ["severity"] = "\"\"", ["fileName"] = "\"a\"", ["comment"] = "\"c\"" };
+        fields[field] = value;
+        var finding = $"{{\"type\":\"finding\",\"severity\":{fields["severity"]},\"fileName\":{fields["fileName"]},\"startLine\":1,\"comment\":{fields["comment"]}}}";
+
+        var ex = Assert.Throws<InvalidDataException>(() => Ndjson.Parse(finding + "\n" + """{"type":"complete","findings":1}"""));
+
+        Assert.Equal($"NDJSON line 1: '{field}' is not a string.", ex.Message);
+    }
+
+    [Theory]
+    [InlineData("[1]")]
+    [InlineData("5")]
+    public void A_line_that_is_not_an_object_is_invalid_data(string line) {
+        var ex = Assert.Throws<InvalidDataException>(() => Ndjson.Parse(line + "\n" + """{"type":"complete","findings":0}"""));
+
+        Assert.Equal("NDJSON line 1: a record is not a JSON object.", ex.Message);
+    }
+
+    [Fact]
+    public void A_record_whose_type_is_not_a_string_is_skipped() {
+        Assert.Empty(Ndjson.Parse("""{"type":5}""" + "\n" + """{"type":"complete","findings":0}"""));
+    }
+
     [Fact]
     public void A_run_file_without_a_complete_record_is_cut_short() {
         var ex = Assert.Throws<InvalidDataException>(() =>
@@ -55,6 +83,7 @@ public sealed class NdjsonTests {
     [Theory]
     [InlineData("""{"type":"complete","findings":2}""", "NDJSON line 2: the complete record counts 2 findings; 1 was read.")]
     [InlineData("""{"type":"complete"}""", "NDJSON line 2: the complete record has no 'findings' count.")]
+    [InlineData("""{"type":"complete","findings":"1"}""", "NDJSON line 2: the complete record has no 'findings' count.")]
     public void A_complete_record_must_count_the_findings_read(string complete, string expected) {
         var text = """{"type":"finding","severity":"","fileName":"a","startLine":1,"comment":"c"}""" + "\n" + complete;
 
