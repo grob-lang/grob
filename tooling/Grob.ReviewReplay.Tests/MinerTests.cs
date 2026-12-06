@@ -40,6 +40,16 @@ public sealed class MinerTests {
     }
 
     [Fact]
+    public void A_title_with_emphasis_inside_still_parses() {
+        var pr = MineOne(Root(1, First, "2026-11-22T17:46:15Z", "docs/a.md", 3,
+            CrBody("Major", "C", "Define when a finding counts as *fixed* rather than *stale*.", "The miner can mark it.")));
+
+        var f = Assert.Single(pr.Findings);
+        Assert.Equal("Define when a finding counts as *fixed* rather than *stale*.", f.Title);
+        Assert.Equal("The miner can mark it.", f.Body);
+    }
+
+    [Fact]
     public void Takes_the_first_round_commit_base_and_selected_files_from_the_review() {
         var pr = MineOne(
             Root(2, Second, "2026-11-22T18:05:10Z", "docs/a.md", 5, CrBody("Major", "C", "Later.", "p")),
@@ -89,6 +99,7 @@ public sealed class MinerTests {
     [InlineData("Partly fixed in `abc1234`, partly held.", Outcomes.Unknown)]
     [InlineData("Already handled: line 40 checks it.", Outcomes.Unknown)]
     [InlineData("Held for an owner decision, filed as R-90.", Outcomes.Unknown)]
+    [InlineData("This is not fixed in this PR; it needs a decision first.", Outcomes.Unknown)]
     public void Proposes_an_outcome_from_our_reply(string reply, string expected) {
         var pr = MineOne(
             Root(1, First, "2026-11-22T17:46:15Z", "docs/a.md", 3, CrBody("Minor", "C", "T.", "p")),

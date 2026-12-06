@@ -153,19 +153,34 @@ public sealed class EdgeCaseTests {
     }
 
     [Fact]
-    public void Patterns_sort_numbers_first_then_names_and_a_valid_extra_without_reports_is_not_listed() {
+    public void Patterns_sort_numbers_first_then_names() {
         Finding F(long id) => new(id, 1, "c", "a.md", (int)id, null, "", "", "T", "", Outcomes.Fixed, "");
         var corpus = new Corpus("a", "r", new Split("s", [1], [], []), [new CorpusPr(1, "c", "b", [], [F(1), F(2), F(3), F(4)])]);
         var ledger = new Ledger("a", "u", new Dictionary<string, OutcomeJudgement>(), [],
             new Dictionary<string, string> { ["1"] = "gap", ["2"] = "10", ["3"] = "2", ["4"] = "fact" },
             new Dictionary<string, IReadOnlyDictionary<string, IReadOnlyList<Defect>>> {
-                ["r"] = new Dictionary<string, IReadOnlyList<Defect>> { ["1"] = [new Defect([], null, Verdicts.ValidExtra, "")] },
+                ["r"] = new Dictionary<string, IReadOnlyList<Defect>> { ["1"] = [] },
             });
 
         var score = Scorer.Score(corpus, ledger, "r", [1], new Dictionary<int, IReadOnlyList<LocalReport>> { [1] = [] });
 
         Assert.Equal(["2", "10", "fact", "gap"], score.Patterns.Select(p => p.Pattern));
-        Assert.Empty(score.Extras);
+    }
+
+    [Fact]
+    public void Scorer_rejects_a_defect_with_no_reports() {
+        var corpus = new Corpus("a", "r", new Split("s", [1], [], []), [new CorpusPr(1, "c", "b", [], [])]);
+        var ledger = new Ledger("a", "u", new Dictionary<string, OutcomeJudgement>(), [], new Dictionary<string, string>(),
+            new Dictionary<string, IReadOnlyDictionary<string, IReadOnlyList<Defect>>> {
+                ["r"] = new Dictionary<string, IReadOnlyList<Defect>> {
+                    ["1"] = [new Defect([0], null, Verdicts.Noise, ""), new Defect([], null, Verdicts.ValidExtra, "")],
+                },
+            });
+
+        var msg = Assert.Throws<InvalidDataException>(() => Scorer.Score(corpus, ledger, "r", [1],
+            new Dictionary<int, IReadOnlyList<LocalReport>> { [1] = [new LocalReport("", "a.md", 1, "x")] })).Message;
+
+        Assert.Equal("#1 defect []: a defect has at least one report.", msg);
     }
 
     // --- Cli ---

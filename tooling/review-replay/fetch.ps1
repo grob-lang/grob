@@ -24,6 +24,11 @@ param(
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 
+# gh writes UTF-8. Decode it as UTF-8 whatever the console code page, or the '·' in
+# CodeRabbit's severity line is mangled and every finding mines without a severity.
+[Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false)
+$OutputEncoding = [System.Text.UTF8Encoding]::new($false)
+
 $repoRoot = (git -C $PSScriptRoot rev-parse --show-toplevel).Trim()
 $splitData = Get-Content $Split -Raw | ConvertFrom-Json
 New-Item -ItemType Directory -Force $Cache | Out-Null

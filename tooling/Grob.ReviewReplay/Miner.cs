@@ -13,7 +13,7 @@ public static partial class Miner {
     [GeneratedRegex(@"alt=""""></picture> ([^*]+?)\*\* · \*\*([^*]+)\*\*", RegexOptions.None, Timeout)]
     private static partial Regex SeverityLine();
 
-    [GeneratedRegex(@"^\*\*([^*]+)\*\*\s*$", RegexOptions.None, Timeout)]
+    [GeneratedRegex(@"^\*\*([^*].*?)\*\*\s*$", RegexOptions.None, Timeout)]
     private static partial Regex TitleLine();
 
     [GeneratedRegex(@"between ([0-9a-f]{40}) and ([0-9a-f]{40})", RegexOptions.None, Timeout)]
@@ -29,8 +29,8 @@ public static partial class Miner {
     private static readonly (Regex Pattern, string Outcome)[] ReplyRules = [
         (new Regex(@"\bpartly fixed\b", RegexOptions.IgnoreCase, TimeSpan.FromMilliseconds(Timeout)), Outcomes.Unknown),
         (new Regex(@"\bpushing back\b|\bnot fixed here\b", RegexOptions.IgnoreCase, TimeSpan.FromMilliseconds(Timeout)), Outcomes.PushedBack),
-        (new Regex(@"\bheld for\b|\braised with\b|\balready handled\b", RegexOptions.IgnoreCase, TimeSpan.FromMilliseconds(Timeout)), Outcomes.Unknown),
-        (new Regex(@"^\s*fixed\b|\bfixed in\b", RegexOptions.IgnoreCase, TimeSpan.FromMilliseconds(Timeout)), Outcomes.Fixed),
+        (new Regex(@"\bheld for\b|\braised with\b|\balready handled\b|\bnot fixed\b", RegexOptions.IgnoreCase, TimeSpan.FromMilliseconds(Timeout)), Outcomes.Unknown),
+        (new Regex(@"^\s*fixed\b|(?<!\bnot )\bfixed in\b", RegexOptions.IgnoreCase, TimeSpan.FromMilliseconds(Timeout)), Outcomes.Fixed),
     ];
 
     /// <summary>Mines one PR from the slurped comment and review listings.</summary>
@@ -91,31 +91,23 @@ public static partial class Miner {
         var lines = body.Replace("\r\n", "\n", StringComparison.Ordinal).Split('\n');
         var severity = "";
         var category = "";
-        var i = 0;
-        for (; i < lines.Length; i++) {
-            var sev = SeverityLine().Match(lines[i]);
-            if (sev.Success) {
-                severity = sev.Groups[1].Value.Trim();
-                category = sev.Groups[2].Value.Trim();
-                i++;
-                break;
-            }
-        }
-        if (severity.Length == 0) {
-            i = 0;
+        var start = 0;
+        var sevAt = Array.FindIndex(lines, l => SeverityLine().IsMatch(l));
+        if (sevAt >= 0) {
+            var sev = SeverityLine().Match(lines[sevAt]);
+            severity = sev.Groups[1].Value.Trim();
+            category = sev.Groups[2].Value.Trim();
+            start = sevAt + 1;
         }
 
         var title = "";
-        for (; i < lines.Length; i++) {
-            var t = TitleLine().Match(lines[i]);
-            if (t.Success) {
-                title = t.Groups[1].Value.Trim();
-                i++;
-                break;
-            }
+        var titleAt = Array.FindIndex(lines, start, l => TitleLine().IsMatch(l));
+        if (titleAt >= 0) {
+            title = TitleLine().Match(lines[titleAt]).Groups[1].Value.Trim();
+            start = titleAt + 1;
         }
 
-        var prose = lines.Skip(i)
+        var prose = lines.Skip(start)
             .TakeWhile(l => !l.StartsWith("<details>", StringComparison.Ordinal) && !l.StartsWith("<!--", StringComparison.Ordinal));
         return (severity, category, title, string.Join('\n', prose).Trim());
     }

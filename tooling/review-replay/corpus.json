@@ -2609,7 +2609,7 @@
           "category": "Functional Correctness",
           "title": "Forward-referenced arrays of functions lose their element shape.",
           "body": "A function body that reads a top-level array-of-function binding before pass 2 finalises it sees a provisional symbol with no array descriptor. \u0060SilentInferTypeFromBinding\u0060 resolves an array annotation through \u0060ResolveTypeRef\u0060, which returns only the flat \u0060Array\u0060 kind. It keeps a function descriptor only for a direct \u0060fn\u0060 annotation. Element lookup for an indexed call then returns null, so an argument such as \u0060fs[0](\u0022bad\u0022)\u0060 can pass without a diagnostic. The same call reports the error after the binding is finalised.\n\nBuild the provisional identity with the array descriptor from the annotation. Use the same resolution that the pass-2 path applies to that annotation.",
-          "outcome": "fixed",
+          "outcome": "unknown",
           "outcomeBasis": "reply: Not fixed in this PR, by Chris\u0027s ruling: it moves to #283 (D-464), which already makes phase 1.5 carry a map\u0027s value des"
         },
         {
@@ -3432,8 +3432,8 @@
           "startLine": 104,
           "severity": "Major",
           "category": "Functional Correctness",
-          "title": "",
-          "body": "",
+          "title": "Define when a valid finding counts as *fixed* rather than *stale*.",
+          "body": "The miner can mark a finding as *stale* when a later commit resolves it and the thread gets an \u0022Already handled\u0022 reply. The document does not say whether *stale* covers a finding that was valid at the reviewed commit. If it does, a local run that reports the real defect counts as noise, not as a recall hit. That lowers the local noise rate and the recall figure.\n\nState the rule for this case. A finding that was valid at its reviewed commit and then resolved by a later confirmed change should be *fixed*. Reserve *stale* for findings that were not valid at the reviewed commit, or that the session cannot confirm were resolved.",
           "outcome": "unknown",
           "outcomeBasis": "reply: Fixed in \u0060c06feca\u0060. Outcomes are now judged against the reviewed commit. *Fixed*: real there and resolved by a later cha"
         },

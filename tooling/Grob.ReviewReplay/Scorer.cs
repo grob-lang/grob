@@ -186,6 +186,9 @@ public static class Scorer {
     }
 
     private static void ValidatePartition(int pr, IReadOnlyList<Defect> defects, int count, List<string> errors) {
+        if (defects.Any(d => d.Reports.Count == 0)) {
+            errors.Add($"#{pr} defect []: a defect has at least one report.");
+        }
         var seen = new HashSet<int>();
         foreach (var index in defects.SelectMany(d => d.Reports)) {
             if (index < 0 || index >= count) {
