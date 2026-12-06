@@ -21,7 +21,9 @@ public static partial class StreamConverter {
     [GeneratedRegex(@"^\s*\d+\.\s+`([^`]+?):(\d+)(?:-\d+)?`:\s?(.*)$", RegexOptions.None, 1000)]
     private static partial Regex ListItem();
 
-    [GeneratedRegex(@"\bno findings\b|^\s*0 findings\b|\bno issues\b", RegexOptions.IgnoreCase, 1000)]
+    // A clean verdict is the whole result and one sentence: "No findings.", "0 findings: the
+    // diff is clean." A clean opening followed by more prose is not a clean run.
+    [GeneratedRegex(@"^\s*(?:no findings|0 findings|(?:i found )?no issues)\b[^.\n]*\.?\s*$", RegexOptions.IgnoreCase, 1000)]
     private static partial Regex NothingFound();
 
     [GeneratedRegex(@"\n{3,}", RegexOptions.None, 1000)]
@@ -47,6 +49,10 @@ public static partial class StreamConverter {
         }
         if (result is not { } r) {
             throw new InvalidDataException("The stream has no result event; the run did not finish.");
+        }
+        var subtype = Str(r, "subtype");
+        if (subtype != "success") {
+            throw new InvalidDataException($"The review ended with '{subtype}', not success.");
         }
         var cost = r.TryGetProperty("total_cost_usd", out var c) && c.ValueKind == JsonValueKind.Number ? c.GetDouble() : (double?)null;
         var ms = r.TryGetProperty("duration_ms", out var d) && d.ValueKind == JsonValueKind.Number ? d.GetInt64() : (long?)null;

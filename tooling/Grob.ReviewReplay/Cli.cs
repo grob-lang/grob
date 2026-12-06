@@ -8,7 +8,8 @@ public static class Cli {
         usage: Grob.ReviewReplay <mine|convert|propose|score> [options]
           mine     --cache DIR --split split.json --out corpus.json
           convert  --stream FILE --out PR.ndjson --meta PR.meta.json --pr N --commit SHA --base SHA
-                   --mode headless|subagent --seconds N [--prompt P] [--model M] [--effort E]
+                   --mode headless|subagent --seconds N --prompt P --model M --effort E
+                   (refuses to overwrite an existing --out or --meta)
           propose  --corpus corpus.json --run-dir DIR --pr N [--window 5] [--skeleton]
           score    --corpus corpus.json --ledger ledger.json --run NAME --run-dir DIR
                    --set tuning|held-out|all [--out score.md]
@@ -84,13 +85,24 @@ public static class Cli {
         File.WriteAllText(outPath, Json.Write(new Corpus(CorpusAbout, "grob-lang/grob", split, prs)));
     }
 
+    // Every option is resolved and every check made before either file is written, so a
+    // failed convert leaves no half-written run behind. A judged run is never overwritten:
+    // the ledger's verdicts index its reports by position.
     private static void Convert(Options o, TextWriter stdout) {
-        var result = StreamConverter.Convert(File.ReadAllText(o.Required("stream")));
-        var meta = new RunMeta(o.Int("pr"), o.Required("commit"), o.Required("base"), o.Required("mode"),
-            o.Optional("prompt", "/code-review high"), o.Optional("model", "opus"), o.Optional("effort", "high"),
-            o.Int("seconds"), result.CostUsd, result.Source, result.Reports.Count);
-        File.WriteAllText(o.Required("out"), Ndjson.Write(result.Reports));
-        File.WriteAllText(o.Required("meta"), Json.Write(meta));
+        var streamPath = o.Required("stream");
+        var outPath = o.Required("out");
+        var metaPath = o.Required("meta");
+        var (pr, seconds) = (o.Int("pr"), o.Int("seconds"));
+        var (commit, baseSha, mode) = (o.Required("commit"), o.Required("base"), o.Required("mode"));
+        var (prompt, model, effort) = (o.Required("prompt"), o.Required("model"), o.Required("effort"));
+        if (Array.Find([outPath, metaPath], File.Exists) is { } existing) {
+            throw new IOException($"{existing} already exists; replay under a new run name, since the ledger's verdicts belong to the old file.");
+        }
+        var result = StreamConverter.Convert(File.ReadAllText(streamPath));
+        var meta = new RunMeta(pr, commit, baseSha, mode, prompt, model, effort, seconds,
+            result.CostUsd, result.Source, result.Reports.Count);
+        File.WriteAllText(outPath, Ndjson.Write(result.Reports));
+        File.WriteAllText(metaPath, Json.Write(meta));
         stdout.WriteLine($"{result.Reports.Count} finding(s) from {result.Source}");
     }
 
@@ -159,8 +171,6 @@ public static class Cli {
             _values.TryGetValue(name, out var v)
                 ? v ?? throw new ArgumentException($"--{name} needs a value.")
                 : throw new ArgumentException($"missing --{name}.");
-
-        public string Optional(string name, string fallback) => Has(name) ? Required(name) : fallback;
 
         public int Int(string name) =>
             int.TryParse(Required(name), NumberStyles.Integer, CultureInfo.InvariantCulture, out var n)

@@ -32,6 +32,35 @@ public sealed class NdjsonTests {
         Assert.Equal("NDJSON line 1: a finding has no 'fileName'.", ex.Message);
     }
 
+    [Theory]
+    [InlineData("2147483648")]
+    [InlineData("\"12\"")]
+    [InlineData("1.5")]
+    public void A_start_line_that_is_not_an_int_is_invalid_data(string value) {
+        var text = $"{{\"type\":\"finding\",\"severity\":\"\",\"fileName\":\"a\",\"startLine\":{value},\"comment\":\"c\"}}\n{{\"type\":\"complete\",\"findings\":1}}";
+
+        var ex = Assert.Throws<InvalidDataException>(() => Ndjson.Parse(text));
+
+        Assert.Equal("NDJSON line 1: 'startLine' is not a whole number.", ex.Message);
+    }
+
+    [Fact]
+    public void A_run_file_without_a_complete_record_is_cut_short() {
+        var ex = Assert.Throws<InvalidDataException>(() =>
+            Ndjson.Parse("""{"type":"finding","severity":"","fileName":"a","startLine":1,"comment":"c"}"""));
+
+        Assert.Equal("NDJSON: no complete record, so the run file is cut short.", ex.Message);
+    }
+
+    [Theory]
+    [InlineData("""{"type":"complete","findings":2}""", "NDJSON line 2: the complete record counts 2 findings; 1 was read.")]
+    [InlineData("""{"type":"complete"}""", "NDJSON line 2: the complete record has no 'findings' count.")]
+    public void A_complete_record_must_count_the_findings_read(string complete, string expected) {
+        var text = """{"type":"finding","severity":"","fileName":"a","startLine":1,"comment":"c"}""" + "\n" + complete;
+
+        Assert.Equal(expected, Assert.Throws<InvalidDataException>(() => Ndjson.Parse(text)).Message);
+    }
+
     [Fact]
     public void Writes_one_line_per_finding_then_a_complete_line_and_round_trips() {
         LocalReport[] reports = [new("major", "src/A.cs", 12, "Line one.\nLine two — §3."), new("minor", "docs/b.md", 3, "Second.")];

@@ -20,9 +20,16 @@ internal static class Fixtures {
         $"**{title}**\n\n{prose}\n\n<details>\n<summary>LanguageTool</summary>\nnoise\n</details>\n\n" +
         "<!-- ai-agent-prompt:start -->\n\n<details>\n<summary>Prompt to fix issue</summary>\nignored\n</details>\n";
 
+    /// <summary>Sets the review a root comment was posted in (every root defaults to review 100).</summary>
+    public static JsonObject InReview(this JsonObject root, long reviewId) {
+        root["pull_request_review_id"] = reviewId;
+        return root;
+    }
+
     public static JsonObject Root(long id, string commit, string created, string path, int? line, string body, int? startLine = null) =>
         new() {
             ["id"] = id,
+            ["pull_request_review_id"] = 100,
             ["user"] = new JsonObject { ["login"] = Bot },
             ["original_commit_id"] = commit,
             ["commit_id"] = Second,
@@ -53,8 +60,8 @@ internal static class Fixtures {
         $"<details>\n<summary><picture></picture> Files selected for processing: {files.Length}</summary>\n\n" +
         string.Concat(files.Select(f => $"* `{f}`\n")) + "\n</details>\n";
 
-    public static JsonObject Review(string commit, string body, string login = Bot) =>
-        new() { ["user"] = new JsonObject { ["login"] = login }, ["commit_id"] = commit, ["body"] = body };
+    public static JsonObject Review(string commit, string body, string login = Bot, long id = 100) =>
+        new() { ["id"] = id, ["user"] = new JsonObject { ["login"] = login }, ["commit_id"] = commit, ["body"] = body };
 
     /// <summary>Wraps items as two pages, the way --slurp returns a paginated listing.</summary>
     public static string Pages(params JsonObject[] items) {

@@ -48,7 +48,8 @@ public static partial class Miner {
 
         var rounds = roots.Select(Commit).Distinct(StringComparer.Ordinal).ToList();
         var reviewed = rounds[0];
-        var (baseSha, selected) = ReviewScope(number, reviewed, Flatten(reviewsJson));
+        var (baseSha, selected) = ReviewScope(number, reviewed, roots[0].GetProperty("pull_request_review_id").GetInt64(),
+            Flatten(reviewsJson));
 
         var findings = roots
             .Select(r => ToFinding(r, rounds.IndexOf(Commit(r)) + 1, OurReplies(comments, r)))
@@ -58,22 +59,23 @@ public static partial class Miner {
         return new CorpusPr(number, reviewed, baseSha, selected, findings);
     }
 
+    // The scope comes from the review that posted the first finding, not any review of the
+    // same commit: a second review of that commit can state another base.
     private static (string Base, IReadOnlyList<string> Selected) ReviewScope(
-        int number, string reviewed, IReadOnlyList<JsonElement> reviews) {
-        foreach (var body in reviews
-                     .Where(r => Login(r) == CodeRabbit && r.GetProperty("commit_id").GetString() == reviewed)
-                     .Select(r => r.GetProperty("body").GetString() ?? "")) {
-            var range = ReviewRange().Match(body);
-            if (!range.Success || range.Groups[2].Value != reviewed) {
-                continue;
-            }
-            var block = SelectedBlock().Match(body);
-            var files = block.Success
-                ? SelectedFile().Matches(block.Groups[1].Value).Select(m => m.Groups[1].Value).Order(StringComparer.Ordinal).ToList()
-                : [];
-            return (range.Groups[1].Value, files);
+        int number, string reviewed, long reviewId, IReadOnlyList<JsonElement> reviews) {
+        var body = reviews
+            .Where(r => r.GetProperty("id").GetInt64() == reviewId)
+            .Select(r => r.GetProperty("body").GetString() ?? "")
+            .FirstOrDefault() ?? "";
+        var range = ReviewRange().Match(body);
+        if (!range.Success || range.Groups[2].Value != reviewed) {
+            throw new InvalidDataException($"PR #{number}: no CodeRabbit review of {reviewed} states its base.");
         }
-        throw new InvalidDataException($"PR #{number}: no CodeRabbit review of {reviewed} states its base.");
+        var block = SelectedBlock().Match(body);
+        var files = block.Success
+            ? SelectedFile().Matches(block.Groups[1].Value).Select(m => m.Groups[1].Value).Order(StringComparer.Ordinal).ToList()
+            : [];
+        return (range.Groups[1].Value, files);
     }
 
     private static Finding ToFinding(JsonElement root, int round, IReadOnlyList<string> replies) {
@@ -114,8 +116,9 @@ public static partial class Miner {
 
     internal static (string Outcome, string Basis) ProposeOutcome(IReadOnlyList<string> ourReplies, string rootBody) {
         foreach (var reply in ourReplies) {
+            var disposition = Disposition(reply);
             foreach (var (pattern, outcome) in ReplyRules) {
-                if (pattern.IsMatch(reply)) {
+                if (pattern.IsMatch(disposition)) {
                     return (outcome, "reply: " + FirstLine(reply));
                 }
             }
@@ -126,6 +129,14 @@ public static partial class Miner {
                 : "coderabbit marked it addressed; reply has no marker");
         }
         return (Outcomes.Unknown, ourReplies.Count == 0 ? "no reply" : "reply has no marker");
+    }
+
+    // A reply leads with its disposition ("Fixed in …", "Pushing back: …"); the explanation
+    // after it can quote other markers, so only the leading sentence is classified.
+    internal static string Disposition(string reply) {
+        var line = reply.Trim().Split('\n')[0];
+        var end = line.IndexOf(". ", StringComparison.Ordinal);
+        return end < 0 ? line : line[..end];
     }
 
     private static string FirstLine(string text) {

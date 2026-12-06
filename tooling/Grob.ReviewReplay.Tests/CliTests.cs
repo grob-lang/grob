@@ -84,6 +84,7 @@ public sealed class CliTests : IDisposable {
     public void Convert_writes_the_ndjson_and_a_meta_record() {
         var result = new JsonObject {
             ["type"] = "result",
+            ["subtype"] = "success",
             ["result"] = "1. `docs/a.md:3`: Wrong claim.",
             ["total_cost_usd"] = 1.5,
             ["duration_ms"] = 1000,
@@ -106,10 +107,42 @@ public sealed class CliTests : IDisposable {
         File.WriteAllText(P("s.jsonl"), "{\"type\":\"system\"}\n");
 
         var (code, _, err) = Run("convert", "--stream", P("s.jsonl"), "--out", P("o"), "--meta", P("m"),
-            "--pr", "265", "--commit", First, "--base", Base, "--mode", "headless", "--seconds", "1");
+            "--pr", "265", "--commit", First, "--base", Base, "--mode", "headless", "--seconds", "1",
+            "--prompt", "p", "--model", "m", "--effort", "e");
 
         Assert.Equal(2, code);
         Assert.Contains("The stream has no result event", err);
+        Assert.False(File.Exists(P("o")));
+    }
+
+    private string[] ConvertArgs(params string[] extra) =>
+        ["convert", "--stream", P("s.jsonl"), "--out", P("265.ndjson"), "--meta", P("265.meta.json"),
+            "--pr", "265", "--commit", First, "--base", Base, "--mode", "headless", "--seconds", "1", .. extra];
+
+    [Fact]
+    public void Convert_checks_every_option_before_writing_anything() {
+        File.WriteAllText(P("s.jsonl"), """{"type":"result","subtype":"success","result":"No findings."}""" + "\n");
+        string[] noMeta = [.. ConvertArgs("--prompt", "p", "--model", "m", "--effort", "e").Where(a => a != "--meta" && a != P("265.meta.json"))];
+
+        Assert.Contains("missing --meta.", Run(noMeta).Err);
+        Assert.False(File.Exists(P("265.ndjson")));
+
+        Assert.Contains("missing --prompt.", Run(ConvertArgs("--model", "m", "--effort", "e")).Err);
+        Assert.Contains("missing --model.", Run(ConvertArgs("--prompt", "p", "--effort", "e")).Err);
+        Assert.Contains("missing --effort.", Run(ConvertArgs("--prompt", "p", "--model", "m")).Err);
+        Assert.False(File.Exists(P("265.ndjson")));
+    }
+
+    [Fact]
+    public void Convert_refuses_to_overwrite_a_judged_run() {
+        File.WriteAllText(P("s.jsonl"), """{"type":"result","subtype":"success","result":"No findings."}""" + "\n");
+        File.WriteAllText(P("265.ndjson"), "judged");
+
+        var (code, _, err) = Run(ConvertArgs("--prompt", "p", "--model", "m", "--effort", "e"));
+
+        Assert.Equal(2, code);
+        Assert.Contains($"{P("265.ndjson")} already exists; replay under a new run name, since the ledger's verdicts belong to the old file.", err);
+        Assert.Equal("judged", File.ReadAllText(P("265.ndjson")));
     }
 
     [Fact]

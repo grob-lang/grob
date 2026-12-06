@@ -9,16 +9,27 @@ public sealed class EdgeCaseTests {
     // --- Miner ---
 
     [Fact]
-    public void Miner_skips_a_review_of_the_commit_whose_range_ends_elsewhere_and_takes_a_flat_listing() {
+    public void Miner_takes_the_scope_of_the_review_that_posted_the_first_finding_from_a_flat_listing() {
         var reviews = new JsonArray(
-            Review(First, ReviewBody(Base, Second, "docs/x.md")),
-            Review(First, ReviewBody(Base, First, "docs/a.md"))).ToJsonString();
+            Review(First, ReviewBody(Second, First, "docs/x.md"), id: 50),
+            Review(First, ReviewBody(Base, First, "docs/a.md"), id: 100)).ToJsonString();
         var comments = new JsonArray(Root(1, First, "2026-11-22T17:46:15Z", "docs/a.md", null, CrBody("Minor", "C", "T.", "p"))).ToJsonString();
 
         var pr = Miner.MinePr(265, comments, reviews);
 
+        Assert.Equal(Base, pr.Base);
         Assert.Equal(["docs/a.md"], pr.SelectedFiles);
         Assert.Null(Assert.Single(pr.Findings).Line);
+    }
+
+    [Fact]
+    public void Miner_rejects_a_posting_review_whose_range_ends_at_another_commit() {
+        var reviews = Pages(Review(First, ReviewBody(Base, Second, "docs/a.md")), Review(First, ReviewBody(Base, First, "docs/a.md"), id: 7));
+        var comments = Pages(Root(1, First, "2026-11-22T17:46:15Z", "docs/a.md", 3, CrBody("Minor", "C", "T.", "p")));
+
+        var ex = Assert.Throws<InvalidDataException>(() => Miner.MinePr(265, comments, reviews));
+
+        Assert.Equal($"PR #265: no CodeRabbit review of {First} states its base.", ex.Message);
     }
 
     [Fact]
@@ -75,7 +86,7 @@ public sealed class EdgeCaseTests {
 
     [Fact]
     public void Ndjson_skips_a_record_without_a_type() {
-        Assert.Empty(Ndjson.Parse("""{"severity":"minor"}"""));
+        Assert.Empty(Ndjson.Parse("{\"severity\":\"minor\"}\n{\"type\":\"complete\",\"findings\":0}"));
     }
 
     // --- StreamConverter ---
@@ -87,7 +98,7 @@ public sealed class EdgeCaseTests {
                      """{"type":"assistant","message":{}}""" + "\n" +
                      """{"type":"assistant"}""" + "\n" +
                      """{"no":"type"}""" + "\n" +
-                     """{"type":"result","total_cost_usd":null,"result":"No findings."}""" + "\n";
+                     """{"type":"result","subtype":"success","total_cost_usd":null,"result":"No findings."}""" + "\n";
 
         var result = StreamConverter.Convert(stream);
 
@@ -98,14 +109,14 @@ public sealed class EdgeCaseTests {
 
     [Fact]
     public void A_result_event_without_text_is_an_error() {
-        Assert.Throws<InvalidDataException>(() => StreamConverter.Convert("""{"type":"result"}"""));
+        Assert.Throws<InvalidDataException>(() => StreamConverter.Convert("""{"type":"result","subtype":"success"}"""));
     }
 
     [Fact]
     public void A_report_call_without_findings_or_lines_converts_what_it_has() {
         const string empty = """{"type":"assistant","message":{"content":[{"type":"tool_use","name":"ReportFindings","input":{}}]}}""";
         const string noLine = """{"type":"assistant","message":{"content":[{"type":"text","text":"x"},{"type":"tool_use","name":"ReportFindings","input":{"findings":[{"file":"a.md","summary":"s"}]}}]}}""";
-        const string result = """{"type":"result","result":"x"}""";
+        const string result = """{"type":"result","subtype":"success","result":"x"}""";
 
         Assert.Empty(StreamConverter.Convert(empty + "\n" + result).Reports);
         Assert.Equal([new LocalReport("", "a.md", 0, "s")], StreamConverter.Convert(noLine + "\n" + result).Reports);
@@ -154,7 +165,7 @@ public sealed class EdgeCaseTests {
 
     [Fact]
     public void Patterns_sort_numbers_first_then_names() {
-        Finding F(long id) => new(id, 1, "c", "a.md", (int)id, null, "", "", "T", "", Outcomes.Fixed, "");
+        static Finding F(long id) => new(id, 1, "c", "a.md", (int)id, null, "", "", "T", "", Outcomes.Fixed, "");
         var corpus = new Corpus("a", "r", new Split("s", [1], [], []), [new CorpusPr(1, "c", "b", [], [F(1), F(2), F(3), F(4)])]);
         var ledger = new Ledger("a", "u", new Dictionary<string, OutcomeJudgement>(), [],
             new Dictionary<string, string> { ["1"] = "gap", ["2"] = "10", ["3"] = "2", ["4"] = "fact" },

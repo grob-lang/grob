@@ -1762,7 +1762,7 @@
           "category": "Maintainability \u0026 Code Quality",
           "title": "Assert the complete constant pool.",
           "body": "\u0060Render\u0060 displays only constants referenced by decoded instructions. If emission adds an unreferenced constant, this assertion still passes. It therefore does not enforce the complete constant-pool contract across the tests that use this helper.\n\nAdd an ordered comparison of all pool entries, including the pool count. Keep the instruction comparison. As per coding guidelines, compiler tests must assert “constant-pool contents”.",
-          "outcome": "pushed-back",
+          "outcome": "fixed",
           "outcomeBasis": "reply: Constant pool: fixed in \u0060f1ceaf8\u0060. \u0060AssertEmits\u0060 now also asserts that the pool holds exactly the entries the rendering "
         },
         {
@@ -3434,7 +3434,7 @@
           "category": "Functional Correctness",
           "title": "Define when a valid finding counts as *fixed* rather than *stale*.",
           "body": "The miner can mark a finding as *stale* when a later commit resolves it and the thread gets an \u0022Already handled\u0022 reply. The document does not say whether *stale* covers a finding that was valid at the reviewed commit. If it does, a local run that reports the real defect counts as noise, not as a recall hit. That lowers the local noise rate and the recall figure.\n\nState the rule for this case. A finding that was valid at its reviewed commit and then resolved by a later confirmed change should be *fixed*. Reserve *stale* for findings that were not valid at the reviewed commit, or that the session cannot confirm were resolved.",
-          "outcome": "unknown",
+          "outcome": "fixed",
           "outcomeBasis": "reply: Fixed in \u0060c06feca\u0060. Outcomes are now judged against the reviewed commit. *Fixed*: real there and resolved by a later cha"
         },
         {

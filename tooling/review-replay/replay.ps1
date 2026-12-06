@@ -107,9 +107,12 @@ function Build-Replay([int] $n, [string] $commit, [string] $base, [string[]] $se
             --permission-mode dontAsk --setting-sources project --strict-mcp-config `
             --no-session-persistence --allowedTools @allowed --disallowedTools @denied |
             Set-Content -Path $stream -Encoding utf8
+        $claudeExit = $LASTEXITCODE
     } finally {
         Pop-Location
     }
+    # A failed run can still have written a result event; never convert it as complete.
+    if ($claudeExit -ne 0) { throw "claude exited $claudeExit for PR #$n; the stream is kept at $stream." }
     $elapsed = (Get-Date) - $started
 
     $ndjson = Join-Path $outDir "$n.ndjson"
@@ -118,7 +121,7 @@ function Build-Replay([int] $n, [string] $commit, [string] $base, [string[]] $se
         --pr $n --commit $commit --base $base --mode headless --seconds ([int]$elapsed.TotalSeconds) `
         --prompt $Prompt --model $Model --effort $Effort
     if ($LASTEXITCODE -ne 0) { throw "convert failed for PR #$n; the stream is kept at $stream." }
-    Write-Host "PR #$n replayed in $([int]$elapsed.TotalMinutes) min: $ndjson"
+    Write-Output "PR #$n replayed in $([int]$elapsed.TotalMinutes) min: $ndjson"
 }
 
 foreach ($n in $Pr) { Invoke-Replay $n }

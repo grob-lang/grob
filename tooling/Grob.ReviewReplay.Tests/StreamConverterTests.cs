@@ -90,6 +90,26 @@ public sealed class StreamConverterTests {
         Assert.Equal("result-text", result.Source);
     }
 
+    [Theory]
+    [InlineData("No issues in the documentation. However, src/A.cs:7 dereferences a null value and crashes.")]
+    [InlineData("No findings in the docs.\nBut the parser at src/B.cs:3 drops a token.")]
+    public void A_clean_verdict_followed_by_more_prose_is_an_error(string text) {
+        var ex = Assert.Throws<InvalidDataException>(() => StreamConverter.Convert(Init() + Result(text)));
+        Assert.Equal("The review's result has no finding list and does not say it found nothing.", ex.Message);
+    }
+
+    [Theory]
+    [InlineData("error_max_turns")]
+    [InlineData("error_during_execution")]
+    public void A_result_that_did_not_succeed_is_an_error_even_after_a_report_call(string subtype) {
+        var input = new JsonObject { ["findings"] = new JsonArray(new JsonObject { ["file"] = "a.md", ["line"] = 1, ["summary"] = "s" }) };
+        var failed = Line(new JsonObject { ["type"] = "result", ["subtype"] = subtype, ["result"] = "" });
+
+        var ex = Assert.Throws<InvalidDataException>(() => StreamConverter.Convert(Init() + ToolUse("ReportFindings", input) + failed));
+
+        Assert.Equal($"The review ended with '{subtype}', not success.", ex.Message);
+    }
+
     [Fact]
     public void A_result_with_no_parseable_list_is_an_error() {
         var ex = Assert.Throws<InvalidDataException>(() => StreamConverter.Convert(Init() + Result("Here is a summary in prose.")));

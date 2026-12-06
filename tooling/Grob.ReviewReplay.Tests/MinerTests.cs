@@ -6,8 +6,8 @@ namespace Grob.ReviewReplay.Tests;
 public sealed class MinerTests {
     private static readonly string Reviews = Pages(
         Review(First, ReviewBody(Base, First, "docs/a.md", "src/B.cs")),
-        Review(Second, ReviewBody(First, Second, "docs/a.md")),
-        Review(First, "LGTM", login: "kwakker35"));
+        Review(Second, ReviewBody(First, Second, "docs/a.md"), id: 200),
+        Review(First, "LGTM", login: "kwakker35", id: 300));
 
     private static CorpusPr MineOne(params System.Text.Json.Nodes.JsonObject[] comments) =>
         Miner.MinePr(265, Pages(comments), Reviews);
@@ -100,6 +100,8 @@ public sealed class MinerTests {
     [InlineData("Already handled: line 40 checks it.", Outcomes.Unknown)]
     [InlineData("Held for an owner decision, filed as R-90.", Outcomes.Unknown)]
     [InlineData("This is not fixed in this PR; it needs a decision first.", Outcomes.Unknown)]
+    [InlineData("Fixed in `abc1234`. The guide now explains when to use \"Already handled\".", Outcomes.Fixed)]
+    [InlineData("Fixed in `abc1234`.\n\nThe second paragraph says pushing back would be wrong.", Outcomes.Fixed)]
     public void Proposes_an_outcome_from_our_reply(string reply, string expected) {
         var pr = MineOne(
             Root(1, First, "2026-11-22T17:46:15Z", "docs/a.md", 3, CrBody("Minor", "C", "T.", "p")),

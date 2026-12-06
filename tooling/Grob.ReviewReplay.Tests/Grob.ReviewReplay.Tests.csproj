@@ -27,6 +27,7 @@
   <ItemGroup>
     <Content Include="..\review-replay\corpus.json" Link="data\corpus.json" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="..\review-replay\ledger.json" Link="data\ledger.json" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="..\review-replay\split.json" Link="data\split.json" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="..\review-replay\runs\**\*.ndjson" Link="data\runs\%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 

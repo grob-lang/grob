@@ -11,32 +11,57 @@ public static class Ndjson {
     private static readonly JsonWriterOptions WriterOptions = new() { Encoder = Json.Options.Encoder };
 
     /// <summary>The findings in output order; other record types are skipped.</summary>
-    /// <exception cref="InvalidDataException">A line is not JSON, or a finding lacks a field.</exception>
+    /// <exception cref="InvalidDataException">
+    /// A line is not JSON, a finding lacks a field, or the file has no <c>complete</c> record
+    /// counting the findings read, so it was cut short.
+    /// </exception>
     public static IReadOnlyList<LocalReport> Parse(string text) {
         var reports = new List<LocalReport>();
+        (string Where, int? Count)? complete = null;
         var lines = text.Replace("\r\n", "\n", StringComparison.Ordinal).Split('\n');
         for (var i = 0; i < lines.Length; i++) {
             if (string.IsNullOrWhiteSpace(lines[i])) {
                 continue;
             }
             var where = $"NDJSON line {i + 1}: ";
-            JsonDocument doc;
-            try {
-                doc = JsonDocument.Parse(lines[i]);
-            } catch (JsonException ex) {
-                throw new InvalidDataException(where + ex.Message, ex);
-            }
-            using (doc) {
-                var root = doc.RootElement;
-                if (!root.TryGetProperty("type", out var type) || type.GetString() != "finding") {
-                    continue;
-                }
-                reports.Add(new LocalReport(
-                    Text(root, "severity", where), Text(root, "fileName", where),
-                    Field(root, "startLine", where).GetInt32(), Text(root, "comment", where)));
+            using var doc = ParseLine(lines[i], where);
+            var root = doc.RootElement;
+            var type = root.TryGetProperty("type", out var t) ? t.GetString() : null;
+            if (type == "finding") {
+                reports.Add(new LocalReport(Text(root, "severity", where), Text(root, "fileName", where),
+                    StartLine(root, where), Text(root, "comment", where)));
+            } else if (type == "complete") {
+                complete = (where, root.TryGetProperty("findings", out var n) && n.TryGetInt32(out var c) ? c : null);
             }
         }
+        CheckComplete(complete, reports.Count);
         return reports;
+    }
+
+    private static JsonDocument ParseLine(string line, string where) {
+        try {
+            return JsonDocument.Parse(line);
+        } catch (JsonException ex) {
+            throw new InvalidDataException(where + ex.Message, ex);
+        }
+    }
+
+    private static int StartLine(JsonElement root, string where) =>
+        Field(root, "startLine", where) is { ValueKind: JsonValueKind.Number } v && v.TryGetInt32(out var line)
+            ? line
+            : throw new InvalidDataException($"{where}'startLine' is not a whole number.");
+
+    private static void CheckComplete((string Where, int? Count)? complete, int read) {
+        if (complete is not { } c) {
+            throw new InvalidDataException("NDJSON: no complete record, so the run file is cut short.");
+        }
+        if (c.Count is not { } count) {
+            throw new InvalidDataException($"{c.Where}the complete record has no 'findings' count.");
+        }
+        if (count != read) {
+            throw new InvalidDataException(
+                $"{c.Where}the complete record counts {count} findings; {read} {(read == 1 ? "was" : "were")} read.");
+        }
     }
 
     /// <summary>One line per finding, then a <c>complete</c> line.</summary>

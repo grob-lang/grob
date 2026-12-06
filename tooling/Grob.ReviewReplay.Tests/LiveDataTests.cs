@@ -16,6 +16,17 @@ public sealed class LiveDataTests {
     private static Ledger LoadLedger() => Json.Read<Ledger>(File.ReadAllText(Path.Join(Data, "ledger.json")), "ledger");
 
     [Fact]
+    public void The_corpus_embeds_the_committed_split() {
+        var committed = Json.Read<Split>(File.ReadAllText(Path.Join(Data, "split.json")), "split");
+        var embedded = LoadCorpus().Split;
+
+        Assert.Equal(committed.Tuning, embedded.Tuning);
+        Assert.Equal(committed.HeldOut, embedded.HeldOut);
+        Assert.Equal(committed.Catalogue, embedded.Catalogue);
+        Assert.Equal(committed.About, embedded.About);
+    }
+
+    [Fact]
     public void The_corpus_holds_exactly_the_split_and_no_catalogue_pr_is_held_out() {
         var corpus = LoadCorpus();
         var split = corpus.Split;
@@ -43,6 +54,7 @@ public sealed class LiveDataTests {
 
         foreach (var (run, entries) in ledger.Runs) {
             var prs = entries.Keys.Select(k => int.Parse(k, CultureInfo.InvariantCulture)).ToList();
+            Assert.Empty(corpus.Split.Tuning.Except(prs));
             var reports = prs.ToDictionary(n => n,
                 n => Ndjson.Parse(File.ReadAllText(Path.Join(Data, "runs", run, $"{n}.ndjson"))));
 

@@ -24,12 +24,17 @@ is scored. The code is `tooling/Grob.ReviewReplay`, tested by `tooling/Grob.Revi
    that was stacked or rebased still gets the base CodeRabbit used.
 2. `./tooling/review-replay/replay.ps1 -Pr 229,233 -Run <name> [-Prompt '/code-review high']`
    replays a review. Call it from PowerShell, not `pwsh -File`, so the PR list binds as an array.
+   A score covers a whole set, so replay every PR in it (the twelve tuning PRs for `--set
+   tuning`). A run name is never reused: `convert` refuses to overwrite a run's files, because
+   the ledger's verdicts index its reports by position. A new replay takes a new run name and
+   fresh judgements.
 3. `dotnet run --project tooling/Grob.ReviewReplay -- propose --corpus … --run-dir … --pr N`
    prints each report with the CodeRabbit findings in the same file within ±5 lines, then every
    round-1 finding on the PR. `--skeleton` prints a ledger entry to fill in.
 4. Judge the entry and add it to `ledger.json` under `runs.<name>.<pr>`.
 5. `dotnet run --project tooling/Grob.ReviewReplay -- score --corpus … --ledger … --run <name>
-   --run-dir … --set tuning` prints the score; `--out` also writes it.
+   --run-dir … --set tuning` prints the score; `--out` also writes it. It fails, listing what is
+   missing, unless every PR in the set has a report file and a ledger entry.
 
 ## Isolation
 
@@ -42,16 +47,20 @@ CodeRabbit's review processed, or the replay stops.
 
 The review runs headless: `claude -p` with `--permission-mode dontAsk`, `gh`, `curl`, web
 access and MCP servers denied, and project settings only. The path is outside the project, so
-no per-project memory loads. The repository is removed afterwards.
+no per-project memory loads. A run that exits non-zero, or whose result is not a success, is
+never converted. The repository is removed afterwards.
 
 ## Scoring rules
 
 - **Rounds.** A PR is replayed once, at the commit of CodeRabbit's first review. Only round-1
   findings count. Later rounds review later commits, often a fix's own fallout, and stay in the
-  corpus for reference. A local report that matches a later-round finding is a valid extra.
-- **Outcomes.** The miner proposes an outcome from our first reply carrying a marker: "Fixed
-  in" or a leading "Fixed" is *fixed*, "Pushing back" or "Not fixed here" is *pushed back*, and
-  "Partly fixed", "Held for", "Raised with" and "Already handled" are *unknown* until judged. A
+  corpus for reference. A local report that matches a later-round finding is a valid extra:
+  record it with `"match": null`, the verdict `valid-extra` and the later-round finding's id in
+  `why`, since the scorer accepts only round-1 ids as matches.
+- **Outcomes.** The miner proposes an outcome from the leading sentence of our first reply that
+  carries a marker, since the explanation after it can quote other markers. "Fixed in" or a
+  leading "Fixed" is *fixed*, "Pushing back" or "Not fixed here" is *pushed back*, and "Partly
+  fixed", "Not fixed", "Held for", "Raised with" and "Already handled" are *unknown* until judged. A
   finding with no reply is *unknown*, even if CodeRabbit marked it addressed. A finding whose
   reply confirms the defect but defers the fix is judged *unknown*, not *pushed back*.
 - **Unit of recall.** `ledger.json` `recallUnit` states it: one CodeRabbit defect, a finding or a
